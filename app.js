@@ -32913,6 +32913,11 @@
             const targetSec = targetMin * 60;
             // [v5.3 Long tiempo] Variante + metadatos → _buildLongSession deriva km/tiempo.
             let variant, mpRatio = null;
+            // [p425.150 HOTFIX] targetSec esta declarado const arriba, no podiamos reasignarlo
+            // en isDeloadWeek (Safari: "Attempted to assign to readonly property", Chrome:
+            // "Assignment to constant variable"). Usamos multiplicador separado y aplicamos
+            // al construir meta. Mismo resultado funcional sin violar la inmutabilidad.
+            let _longTargetMult = 1;
             if(ph==='taper')      variant = 'taper';
             else if(ph==='base')  variant = 'base';
             else if(isDeloadWeek) {
@@ -32921,14 +32926,15 @@
                 // Alvaro: "en descarga baja km y quita series, pero el long puede llevar
                 // un pequeño bloque RM para no perder especificidad".
                 variant = 'deload-mp';
-                targetSec = Math.round(targetSec * 0.65);
+                _longTargetMult = 0.65;
             }
             else if(wn % 2 === 1) {
                 variant = 'mpFinish';
                 mpRatio = _computeMpRatio(ph, wn, phaseLen);
             }
             else                  variant = 'progressive';
-            const meta = { variant, targetSec, ph, wn, mpRatio, fcE, fcM, planDist: _distKey };
+            const _effTargetSec = Math.round(targetSec * _longTargetMult);
+            const meta = { variant, targetSec: _effTargetSec, ph, wn, mpRatio, fcE, fcM, planDist: _distKey };
             return _buildLongSession(meta, paces);
         }
 
