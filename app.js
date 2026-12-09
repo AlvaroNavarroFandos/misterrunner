@@ -31732,20 +31732,21 @@
             };
         }
         if (v === 'mpFinish') {
-            // [v2.30.1-p425.119] RM INTERVALADO. Antes: bloque MP continuo al
-            // final (mpRatio * targetSec km seguidos). Ahora: tabla adaptive por
-            // duracion del long, reps de 5-6 km con 3' easy de recuperacion entre
-            // y 1 km easy de enfriamiento al final. Filosofia Pfitzinger: sigues
-            // haciendo los km MP con piernas cansadas, pero con respiro entre
-            // bloques y cierre en relax. mpRatio se ignora en esta variante.
-            //   <=150 min (<=2h30)      -> 2 x 5 km
-            //   151-165 min (2h30-2h45) -> 2 x 6 km
-            //   >=166 min (>2h45)       -> 3 x 5 km
-            // [v2.30.1-p425.120] Tabla POR FASE. En build reps mas cortas (3-4 km)
-            // para acumulacion sin saturar. En peak reps mas largas (5-6 km) para
-            // especificidad real de carrera. Tope duro: 6 km/rep en el long.
-            //   BUILD:  <=160 -> 2x3 | 161-180 -> 2x4 | 181+ -> 3x4
-            //   PEAK:   <=150 -> 2x5 | 151-165 -> 2x6 | 166+ -> 3x5
+            // [v2.30.1-p425.147] p149+p151 · Cap duro distance + tabla PEAK ampliada + WU/CD mejorados.
+            // Alvaro post-Valencia 2026: 'no importa hacer mas de 10km RM en long, he visto 3x7km en peak';
+            // la restriccion debe ser el TOTAL (32km intermediate / 35km xl), no el volumen RM.
+            // Si total excede cap, recorta WU (nunca RM, nunca CD, nunca rec).
+            // Tablas nuevas:
+            //   BUILD (igual que p425.120): <=160 -> 2x3 | 161-180 -> 2x4 | 181+ -> 3x4
+            //   PEAK (ampliada): <=150 -> 2x5 | 151-165 -> 2x7 | 166-180 -> 3x6 | 181+ -> 3x7
+            // Cambios estructura (p151):
+            //   - WU minimo 4 km (antes residual sin minimo real)
+            //   - CD fijo 3 km (antes 1 km) - bomba venosa post-esfuerzo
+            //   - Rec entre bloques 1 km easy explicito (antes 3' fundidos)
+            // Cap distance (p149):
+            //   - marathon_xl: 35 km
+            //   - marathon_intermediate: 32 km
+            //   - resto (marathon, half, 10k): 34 km
             var _tgMin = targetSec / 60;
             var _repCount, _repSize;
             var _phLong = (meta && meta.ph) || '';
@@ -31754,46 +31755,58 @@
                 else if (_tgMin <= 180)  { _repCount = 2; _repSize = 4; }
                 else                     { _repCount = 3; _repSize = 4; }
             } else {
-                // peak (u otras fases defensivas)
+                // peak (u otras fases defensivas) - tabla ampliada p425.147
                 if (_tgMin <= 150)       { _repCount = 2; _repSize = 5; }
-                else if (_tgMin <= 165)  { _repCount = 2; _repSize = 6; }
-                else                     { _repCount = 3; _repSize = 5; }
+                else if (_tgMin <= 165)  { _repCount = 2; _repSize = 7; }
+                else if (_tgMin <= 180)  { _repCount = 3; _repSize = 6; }
+                else                     { _repCount = 3; _repSize = 7; }
             }
 
             var _mpTotalKm  = _repCount * _repSize;
             var _mpTotalSec = _mpTotalKm * paces.marathon;
-            // Recuperacion: 3 min easy entre reps (incluida tras ultima rep, el
-            // patron repeat+reps replica la pareja [work, rec] N veces; en la
-            // practica se funde con el cooldown final).
-            var _recSecPerBlock = 180;
-            var _recKmPerBlock  = Math.max(0.3, Math.round((_recSecPerBlock / paces.easy) * 10) / 10);
+            // Recuperacion entre bloques: 1 km easy explicito (p425.147)
+            var _recKmPerBlock = 1;
+            var _recSecPerBlock = Math.round(_recKmPerBlock * paces.easy);
             var _recTotalSec = _recSecPerBlock * _repCount;
             var _recTotalKm  = _recKmPerBlock * _repCount;
-            // Cooldown fijo 1 km easy
-            var _cdKm = 1;
+            // Cooldown fijo 3 km easy (antes 1 km) - p425.147
+            var _cdKm = 3;
             var _cdSec = _cdKm * paces.easy;
-            // Entrada easy: ajusta para completar targetSec
+            // Cap distance por planDist - p425.147
+            var _planDistLong = (meta && meta.planDist) || 'marathon';
+            var _longMaxKm = 34;
+            if (_planDistLong === 'marathon_xl') _longMaxKm = 35;
+            else if (_planDistLong === 'marathon_intermediate') _longMaxKm = 32;
+            // WU minimo 4 km (p425.147)
+            var _wuMin = 4;
+            // Entrada easy: residual para completar targetSec, con minimo _wuMin
             var _remSec = targetSec - _mpTotalSec - _recTotalSec - _cdSec;
-            var _easyKm = Math.max(1, Math.round(_remSec / paces.easy));
-            var _easySec = _easyKm * paces.easy;
+            var _easyKm = Math.max(_wuMin, Math.round(_remSec / paces.easy));
             var _totalKm = _easyKm + _mpTotalKm + _recTotalKm + _cdKm;
+            // Cap duro: si total excede, recorta WU (nunca por debajo de _wuMin)
+            if (_totalKm > _longMaxKm) {
+                var _overflow = _totalKm - _longMaxKm;
+                _easyKm = Math.max(_wuMin, _easyKm - _overflow);
+                _totalKm = _easyKm + _mpTotalKm + _recTotalKm + _cdKm;
+            }
+            var _easySec = _easyKm * paces.easy;
             var _realSec = _easySec + _mpTotalSec + _recTotalSec + _cdSec;
 
             return {
                 type:'long', dist:Math.round(_totalKm), pace:paces.marathon, fc:meta.fcM, longSec:_realSec, durStr:fmtLongDur(_realSec), long:meta,
                 blocks:[
-                    { label:'Entrada fácil', detail:easyRange(paces) + '/km · llegar al bloque MP con piernas cansadas', color:P, km:_easyKm, durStr:_fmtBlockDur(_easySec) },
+                    { label:'Entrada fácil', detail:easyRange(paces) + '/km · activación y acumulación suave', color:P, km:_easyKm, durStr:_fmtBlockDur(_easySec) },
                     {
                         label: 'Bloque MP ' + _repCount + '×' + _repSize + 'km',
-                        detail: 'Ritmo Maratón · rec 3\' easy · respiro entre bloques',
+                        detail: 'Ritmo Maratón · rec 1km easy entre bloques · específico de carrera',
                         color: G, km: 0,
                         repeat: _repCount,
                         reps: [
                             { label: _repSize + 'km @ MP', detail: marathonRange(paces) + '/km · ritmo objetivo', color: G, km: _repSize, durStr: _fmtBlockDur(_repSize * paces.marathon), _rampMP: paces.marathon },
-                            { label: "Recuperación 3'", detail: 'trote easy · ≈ ' + _recKmPerBlock + ' km', color: '#60a5fa', km: _recKmPerBlock, durSec: _recSecPerBlock }
+                            { label: 'Recuperación 1km', detail: 'trote easy · bomba venosa', color: '#60a5fa', km: _recKmPerBlock, durSec: _recSecPerBlock }
                         ]
                     },
-                    { label:'Enfriamiento', detail:'1 km easy · relax final', color:'#60a5fa', km:_cdKm, durStr:_fmtBlockDur(_cdSec) }
+                    { label:'Enfriamiento', detail:_cdKm + ' km easy · cierre relax', color:'#60a5fa', km:_cdKm, durStr:_fmtBlockDur(_cdSec) }
                 ],
                 desc:'Long ' + fmtLongDur(_realSec) + ' · ' + Math.round(_totalKm) + 'km · ' + _repCount + '×' + _repSize + 'km a RM ' + fmtPace(paces.marathon) + '/km'
             };
@@ -32770,7 +32783,7 @@
                 mpRatio = _computeMpRatio(ph, wn, phaseLen);
             }
             else                  variant = 'progressive';
-            const meta = { variant, targetSec, ph, wn, mpRatio, fcE, fcM };
+            const meta = { variant, targetSec, ph, wn, mpRatio, fcE, fcM, planDist: _distKey };
             return _buildLongSession(meta, paces);
         }
 
