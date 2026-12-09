@@ -31499,12 +31499,20 @@
         if (running.length === 0) return null;
 
         // Mejor tiempo en cada banda de distancia
+        // [p425.148] Guardar tambien dateStr + ageMs para penalizar marcas viejas
         const bestByBand = {};
         for (const band of RIEGEL_BANDS) {
             const inBand = running.filter(a => a.distKm >= band.min && a.distKm <= band.max);
             if (inBand.length === 0) continue;
-            const bestT = Math.min(...inBand.map(a => a.durationSec || a.duration || a.movingTime));
-            bestByBand[band.name] = { secs: bestT, distKm: band.distKm, bandName: band.name };
+            const bestA = inBand.reduce((best, a) => {
+                const t = a.durationSec || a.duration || a.movingTime;
+                const bt = best ? (best.durationSec || best.duration || best.movingTime) : Infinity;
+                return (t < bt) ? a : best;
+            }, null);
+            if (!bestA) continue;
+            const bestT = bestA.durationSec || bestA.duration || bestA.movingTime;
+            const bestDateMs = new Date(bestA.dateStr + 'T12:00:00').getTime();
+            bestByBand[band.name] = { secs: bestT, distKm: band.distKm, bandName: band.name, dateStr: bestA.dateStr, ageMs: now - bestDateMs };
         }
         if (Object.keys(bestByBand).length === 0) return null;
 
@@ -31538,33 +31546,51 @@
         const projFmt = secsToHMS(projectedSecs);
         const srcFmt  = secsToHMS(sourcePR.secs);
 
+        // [p425.148] Cualificador de frescura: marca vieja (>180d) degrada la confianza del status.
+        // Alvaro reporta: media 1:45:43 fue tras lesion conservadora, no representa fitness real,
+        // y el validador la usaba como techo rechazando sub 3:12 realista por cardio actual.
+        const _ageDays = Math.round(sourcePR.ageMs / 86400000);
+        const _isStale = _ageDays > 180;
+        const _ageTxt = (_ageDays <= 7) ? 'reciente' : (_ageDays <= 60 ? `hace ${Math.round(_ageDays/7)} sem` : (_ageDays <= 365 ? `hace ${Math.round(_ageDays/30)} meses` : `hace ${Math.round(_ageDays/365*10)/10} años`));
+        const _srcInfo = `${srcLbl} (${srcFmt}, ${_ageTxt})`;
+
         let status, color, emoji, label, message;
         if (ratio > 1.10) {
             status = 'conservative';
             color = '#60a5fa';  // azul info
             emoji = 'ℹ️';
             label = 'Conservador';
-            message = `Tu ${srcLbl} (${srcFmt}) proyecta ~${projFmt}. Podrías apuntar más alto si quisieras.`;
+            message = `Tu ${_srcInfo} proyecta ~${projFmt}. Podrías apuntar más alto si quisieras.`;
         } else if (ratio > 0.98) {
             status = 'realistic';
             color = '#22c55e';  // verde
             emoji = '✓';
             label = 'Realista';
-            message = `Basado en tu ${srcLbl} (${srcFmt}) · Proyección Riegel ~${projFmt} · Objetivo alineado.`;
+            message = `Basado en tu ${_srcInfo} · Proyección Riegel ~${projFmt} · Objetivo alineado.`;
         } else if (ratio > 0.94) {
             status = 'ambitious';
             color = '#fbbf24';  // ámbar
             emoji = '⚠';
             label = 'Ambicioso';
             const pct = Math.round((1 - ratio) * 100);
-            message = `Tu ${srcLbl} (${srcFmt}) proyecta ${projFmt}. Objetivo un ${pct}% más rápido: alcanzable con constancia.`;
+            message = `Tu ${_srcInfo} proyecta ${projFmt}. Objetivo un ${pct}% más rápido: alcanzable con constancia.`;
         } else {
-            status = 'unrealistic';
-            color = '#ef4444';  // rojo
-            emoji = '⛔';
-            label = 'Poco realista';
+            // [p425.148] Si la fuente es vieja (>180d) degradar de unrealistic a ambitious,
+            // porque una marca antigua puede no reflejar el fitness actual.
             const pct = Math.round((1 - ratio) * 100);
-            message = `Tu ${srcLbl} (${srcFmt}) proyecta ${projFmt}. Mejora del ${pct}% en un ciclo es muy difícil sin riesgo de lesión o abandono.`;
+            if (_isStale) {
+                status = 'ambitious';
+                color = '#fbbf24';
+                emoji = '⚠';
+                label = 'Ambicioso (marca antigua)';
+                message = `Tu ${_srcInfo} proyecta ${projFmt}. Mejora del ${pct}% es alta pero la marca de referencia es de ${_ageTxt} — puede no reflejar tu fitness actual. Si tienes marcas recientes mejores, el objetivo puede ser realista.`;
+            } else {
+                status = 'unrealistic';
+                color = '#ef4444';  // rojo
+                emoji = '⛔';
+                label = 'Poco realista';
+                message = `Tu ${_srcInfo} proyecta ${projFmt}. Mejora del ${pct}% en un ciclo es muy difícil sin riesgo de lesión o abandono.`;
+            }
         }
         return { status, ratio, projectedSecs, sourcePR, label, message, color, emoji };
     }
@@ -31769,8 +31795,9 @@
             var _recSecPerBlock = Math.round(_recKmPerBlock * paces.easy);
             var _recTotalSec = _recSecPerBlock * _repCount;
             var _recTotalKm  = _recKmPerBlock * _repCount;
-            // Cooldown fijo 3 km easy (antes 1 km) - p425.147
-            var _cdKm = 3;
+            // [p425.148 rect] Cooldown max 1 km easy (Alvaro: en long con RM no tiene sentido
+            // meter km despacio al final; el tiempo residual va a WU/entrada, no a CD)
+            var _cdKm = 1;
             var _cdSec = _cdKm * paces.easy;
             // Cap distance por planDist - p425.147
             var _planDistLong = (meta && meta.planDist) || 'marathon';
@@ -31806,9 +31833,41 @@
                             { label: 'Recuperación 1km', detail: 'trote easy · bomba venosa', color: '#60a5fa', km: _recKmPerBlock, durSec: _recSecPerBlock }
                         ]
                     },
-                    { label:'Enfriamiento', detail:_cdKm + ' km easy · cierre relax', color:'#60a5fa', km:_cdKm, durStr:_fmtBlockDur(_cdSec) }
+                    { label:'Enfriamiento', detail:_cdKm + ' km easy · cierre breve', color:'#60a5fa', km:_cdKm, durStr:_fmtBlockDur(_cdSec) }
                 ],
                 desc:'Long ' + fmtLongDur(_realSec) + ' · ' + Math.round(_totalKm) + 'km · ' + _repCount + '×' + _repSize + 'km a RM ' + fmtPace(paces.marathon) + '/km'
+            };
+        }
+        if (v === 'deload-mp') {
+            // [p425.148] Descarga con mini-bloque RM. Long reducido (65% nominal via
+            // longSession) con 1x3km MP para mantener especificidad sin cargar. WU + 3km RM + CD 1km.
+            var _mpKm_d = 3;
+            var _mpSec_d = _mpKm_d * paces.marathon;
+            var _cdKm_d = 1;
+            var _cdSec_d = _cdKm_d * paces.easy;
+            var _planDistDeload = (meta && meta.planDist) || 'marathon';
+            var _longMaxKm_d = 34;
+            if (_planDistDeload === 'marathon_xl') _longMaxKm_d = 35;
+            else if (_planDistDeload === 'marathon_intermediate') _longMaxKm_d = 32;
+            var _wuMin_d = 3;
+            var _remSec_d = targetSec - _mpSec_d - _cdSec_d;
+            var _easyKm_d = Math.max(_wuMin_d, Math.round(_remSec_d / paces.easy));
+            var _totalKm_d = _easyKm_d + _mpKm_d + _cdKm_d;
+            if (_totalKm_d > _longMaxKm_d) {
+                var _overflow_d = _totalKm_d - _longMaxKm_d;
+                _easyKm_d = Math.max(_wuMin_d, _easyKm_d - _overflow_d);
+                _totalKm_d = _easyKm_d + _mpKm_d + _cdKm_d;
+            }
+            var _easySec_d = _easyKm_d * paces.easy;
+            var _realSec_d = _easySec_d + _mpSec_d + _cdSec_d;
+            return {
+                type:'long', dist:Math.round(_totalKm_d), pace:paces.marathon, fc:meta.fcM, longSec:_realSec_d, durStr:fmtLongDur(_realSec_d), long:meta,
+                blocks:[
+                    { label:'Entrada fácil', detail:easyRange(paces) + '/km · base aerobica descarga', color:P, km:_easyKm_d, durStr:_fmtBlockDur(_easySec_d) },
+                    { label:'Mini-bloque MP 1×3km', detail:marathonRange(paces) + '/km · toque específico · no cargar', color:G, km:_mpKm_d, durStr:_fmtBlockDur(_mpSec_d), _rampMP:paces.marathon },
+                    { label:'Enfriamiento', detail:_cdKm_d + ' km easy · cierre breve', color:'#60a5fa', km:_cdKm_d, durStr:_fmtBlockDur(_cdSec_d) }
+                ],
+                desc:'Long descarga ' + fmtLongDur(_realSec_d) + ' · ' + Math.round(_totalKm_d) + 'km · 1×3km a RM ' + fmtPace(paces.marathon) + '/km'
             };
         }
         // [v2.30.1-p425.121] progressive · reescrito a bloques intervalados.
@@ -32422,12 +32481,20 @@
         }
 
         // BLOCK 2: Lactate Threshold (build) — threshold + MP sessions
+        // [p425.149] Ampliado de 4 a 7 variantes para evitar repeticion en plan 10 sem.
+        // Alvaro: 'podriamos tener mas repertorio, piramides o cosas divertidas y duras
+        // sin repetir mucho'. Las 4 originales (cyc 0-3) intactas; cyc 4-6 nuevas.
         function buildQuality(wn) {
-            const cyc = wn % 4;
+            const cyc = wn % 7;
+            // Yasso goal: para 3h12 cada rep = 3:12 (minuto maraton = segundos 800)
+            const _goalHrs = (typeof goalSecs === 'number' && goalSecs > 0) ? goalSecs / 3600 : 3.2;
+            const _yassoSec = Math.round(_goalHrs * 60); // minutos objetivo = segundos del 800
+            const _yassoMin = Math.floor(_yassoSec / 60);
+            const _yassoSs = String(_yassoSec % 60).padStart(2, '0');
+            const _yassoLbl = _yassoMin + "'" + _yassoSs + '"';
             const sessions = [
-                // Threshold boost
+                // cyc 0 · Threshold boost
                 { type:'series', dist:14, pace:paces.threshold, fc:fcT,
-                  // [v5.2 GAP 6] Sesión anidada: 2 repeticiones de [4km Umbral + rec 3']
                   blocks:[WU,
                     {label:'Tempo 2×4km',
                      detail:'Umbral de lactato',
@@ -32439,33 +32506,77 @@
                      ]},
                     CD],
                   desc:`Tempo 2×4km a ${fmtPace(paces.threshold)}/km · rec 3'` },
-                // 1km intervals — VO2max stimulus
+                // cyc 1 · 1km intervals — VO2max stimulus
                 { type:'series', dist:13, pace:paces.interval, fc:fcT,
                   blocks:[WU,
                     {label:'Series 6×1000m',detail:`${intervalRange(paces)}/km · rec 2' trote · FC max ${Math.round(lt*1.05)} ppm`,color:'#f87171',km:9},
                     CD],
                   desc:`Series 6×1000m a ${fmtPace(paces.interval)}/km · rec 2'` },
-                // Marathon pace cruise intervals
+                // cyc 2 · Marathon pace cruise intervals
                 { type:'series', dist:16, pace:paces.marathon, fc:fcM,
                   blocks:[WU,
                     {label:'MP cruise intervals 3×5km',detail:`${marathonRange(paces)}/km · rec 90" · ritmo objetivo maratón`,color:'#f87171',km:12,_rampMP:paces.marathon},
                     CD],
                   desc:`MP cruise 3×5km a ${fmtPace(paces.marathon)}/km · rec 90"` },
-                // Threshold pyramid
+                // cyc 3 · Threshold pyramid
                 { type:'series', dist:14, pace:paces.threshold, fc:fcT,
                   blocks:[WU,
                     {label:'Tempo pirámide 1-2-3-2-1km',detail:`${thresholdRange(paces)}/km · rec 90" entre cada`,color:'#f87171',km:10},
                     CD],
                   desc:`Tempo pirámide 1-2-3-2-1km a ${fmtPace(paces.threshold)}/km` },
+                // cyc 4 · [p425.149] Yasso 800s — clásico de preparación maratón
+                // Relación empírica Bart Yasso: 10×800m al ritmo h:min del objetivo = predictor
+                { type:'series', dist:13, pace:paces.interval, fc:fcT,
+                  blocks:[WU,
+                    {label:'Yasso 10×800m',
+                     detail:`A ${_yassoLbl} cada 800m · rec 400m jog · predictor maratón`,
+                     color:'#ef4444', km:0,
+                     repeat:10,
+                     reps:[
+                       {label:'800m @ Yasso', detail:`${_yassoLbl} · ritmo intervalo controlado`, color:'#ef4444', km:0.8},
+                       {label:'Recuperación 400m jog', detail:'trote muy fácil', color:'#60a5fa', km:0.4}
+                     ]},
+                    CD],
+                  desc:`Yasso 10×800m a ${_yassoLbl} · rec 400m` },
+                // cyc 5 · [p425.149] Cutdown intervals — 3×2km bajando ritmo progresivamente
+                // Enseña control de ritmo bajo fatiga: cada rep más rápida que la anterior
+                { type:'series', dist:13, pace:paces.threshold, fc:fcT,
+                  blocks:[WU,
+                    {label:'Cutdown 3×2km',
+                     detail:`Rep1 ${fmtPace(paces.marathon)}/km → Rep2 ${fmtPace(Math.round((paces.marathon+paces.threshold)/2))}/km → Rep3 ${fmtPace(paces.threshold)}/km · rec 90"`,
+                     color:'#f87171', km:0,
+                     repeat:3,
+                     reps:[
+                       {label:'2km descendente', detail:'Cada rep ~5-10"/km más rápida', color:'#f87171', km:2},
+                       {label:`Recuperación 90"`, detail:'trote easy · ≈ 300m', color:'#60a5fa', km:0.3}
+                     ]},
+                    CD],
+                  desc:`Cutdown 3×2km · MP → umbral · rec 90"` },
+                // cyc 6 · [p425.149] Mixed pace — cambio de marcha MP↔Umbral
+                // Enseña la transición MP→umbral→MP (útil para km duros del maratón)
+                { type:'series', dist:15, pace:paces.marathon, fc:fcM,
+                  blocks:[WU,
+                    {label:'Mixed pace 3×(2km MP + 1km umbral)',
+                     detail:`Alternar ritmos sin pausa en el medio · rec 2' tras cada bloque`,
+                     color:'#f87171', km:0,
+                     repeat:3,
+                     reps:[
+                       {label:'2km @ MP', detail:`${marathonRange(paces)}/km · ritmo objetivo`, color:'#c9a84c', km:2, _rampMP:paces.marathon},
+                       {label:'1km @ Umbral', detail:`${thresholdRange(paces)}/km · cambio de marcha`, color:'#f87171', km:1},
+                       {label:`Recuperación 2'`, detail:'trote easy · ≈ 400m', color:'#60a5fa', km:0.4}
+                     ]},
+                    CD],
+                  desc:`Mixed pace 3×(2km MP + 1km umbral) · rec 2'` },
             ];
             return sessions[cyc];
         }
 
         // BLOCK 3: Marathon Specific (peak) — MP + race rehearsal
+        // [p425.149] Ampliado de 4 a 7 variantes.
         function peakQuality(wn) {
-            const cyc = wn % 4;
+            const cyc = wn % 7;
             const sessions = [
-                // Race-pace long intervals
+                // cyc 0 · Race-pace long intervals
                 { type:'series', dist:22, pace:paces.marathon, fc:fcM,
                   // [v5.2 GAP 6] Sesión anidada: 4 repeticiones de [4km MP + rec 2']
                   blocks:[
@@ -32515,6 +32626,33 @@
                      ]},
                     CD],
                   desc:`Combo umbral+intervalo a ${fmtPace(paces.threshold)}/${fmtPace(paces.interval)}/km` },
+                // cyc 4 · [p425.149] Pirámide VO2 — 400-800-1200-1600-1200-800-400
+                { type:'series', dist:14, pace:paces.interval, fc:fcT,
+                  blocks:[WU,
+                    {label:'Pirámide VO2 400-800-1200-1600-1200-800-400',
+                     detail:`${intervalRange(paces)}/km · rec 90" entre cada · pico VO2max`,
+                     color:'#ef4444', km:6.4},
+                    CD],
+                  desc:`Pirámide VO2 ascendente/descendente a ${fmtPace(paces.interval)}/km` },
+                // cyc 5 · [p425.149] Lactate test — 4km Umbral + 4km MP + 4km Umbral
+                // Dureza mental y específico de carrera: el MP en medio es el verdadero test
+                { type:'series', dist:18, pace:paces.marathon, fc:fcM,
+                  blocks:[
+                    {label:'Calentamiento',detail:`3km · ${easyRange(paces)}/km`,color:'#60a5fa',km:3},
+                    {label:'4km @ Umbral',detail:`${thresholdRange(paces)}/km · entrada controlada`,color:'#f87171',km:4},
+                    {label:'4km @ MP',detail:`${marathonRange(paces)}/km · test central · ritmo objetivo`,color:'#c9a84c',km:4,_rampMP:paces.marathon},
+                    {label:'4km @ Umbral',detail:`${thresholdRange(paces)}/km · salida bajo fatiga`,color:'#f87171',km:4},
+                    {label:'Vuelta',detail:`3km · ${easyRange(paces)}/km`,color:'#60a5fa',km:3}],
+                  desc:`Lactate test 4k Umbral + 4k MP + 4k Umbral` },
+                // cyc 6 · [p425.149] MP con surges — 10km @ MP con aceleración 30" cada 2km
+                // Simulación táctica: enseña a responder a cambios de ritmo del pelotón
+                { type:'series', dist:16, pace:paces.marathon, fc:fcM,
+                  blocks:[WU,
+                    {label:'MP 10km con surges',
+                     detail:`${marathonRange(paces)}/km base · cada 2km surge 30" a ${fmtPace(Math.round(paces.marathon*0.95))}/km · táctica`,
+                     color:'#c9a84c', km:10, _rampMP:paces.marathon},
+                    CD],
+                  desc:`MP 10km con surges · tactico · ${fmtPace(paces.marathon)}/km` },
             ];
             return sessions[cyc];
         }
@@ -32777,7 +32915,14 @@
             let variant, mpRatio = null;
             if(ph==='taper')      variant = 'taper';
             else if(ph==='base')  variant = 'base';
-            else if(isDeloadWeek) variant = 'base';   // [Fix B] descarga sin MP
+            else if(isDeloadWeek) {
+                // [p425.148] descarga ya NO es easy puro: long reducido a 65% del nominal
+                // con mini-bloque 1x3km MP para MANTENER estimulo especifico (sin cargarlo).
+                // Alvaro: "en descarga baja km y quita series, pero el long puede llevar
+                // un pequeño bloque RM para no perder especificidad".
+                variant = 'deload-mp';
+                targetSec = Math.round(targetSec * 0.65);
+            }
             else if(wn % 2 === 1) {
                 variant = 'mpFinish';
                 mpRatio = _computeMpRatio(ph, wn, phaseLen);
@@ -34113,6 +34258,50 @@
         // original segun el ciclo natural del plan. Los tests fiables los
         // realiza el reloj (COROS Running Fitness Test, VO2max, threshold)
         // sin acumular fatiga ni ocupar sesiones de calidad del plan.
+
+        // [p425.149] Postproceso: garantizar progresion monotona creciente de km semanales.
+        // Alvaro: 'deberia aumentar progresivamente la carga semanal de km siempre salvo en
+        // descarga que baja un poco y se elimina la calidad'. El motor puede generar sem N+1
+        // con menos km que sem N por fluctuaciones de la logica easy/long (ej. plan actual
+        // tenia sem 3=71km igual que sem 2, sem 7=76km menor que sem 6=81km). Este
+        // postproceso inflade easies de la semana N+1 si no es descarga y queda por debajo
+        // de la N previa. No toca long, series, recovery, race, taper — solo easy.
+        function _weekKmSum(wk) {
+            return (wk.sessions || []).reduce(function(acc, s) { return acc + (s.dist || 0); }, 0);
+        }
+        try {
+            for (let i = 1; i < weeks.length; i++) {
+                const prev = weeks[i-1];
+                const curr = weeks[i];
+                if (curr.isDeload) continue;           // descarga baja por disenio
+                if (curr.phase === 'taper') continue;  // taper tiene su propia curva
+                const prevKm = _weekKmSum(prev);
+                const currKm = _weekKmSum(curr);
+                const MIN_DELTA = 2; // minimo +2km sobre la semana previa
+                if (currKm >= prevKm + MIN_DELTA) continue;
+                const deficit = (prevKm + MIN_DELTA) - currKm;
+                // Localizar easies candidatas a ampliar
+                const easies = (curr.sessions || []).filter(function(s) {
+                    return s.type === 'easy' && s.dist > 0 && Array.isArray(s.blocks) && s.blocks.length >= 1;
+                });
+                if (easies.length === 0) continue;
+                const perEasy = Math.ceil(deficit / easies.length);
+                easies.forEach(function(s) {
+                    const oldKm = s.dist;
+                    const newKm = oldKm + perEasy;
+                    s.dist = newKm;
+                    // Actualizar bloque principal (el que lleva los km del rodaje)
+                    const mainBlock = s.blocks.find(function(b) { return b && b.km && b.km >= oldKm * 0.5; }) || s.blocks[0];
+                    if (mainBlock && typeof mainBlock.km === 'number') {
+                        mainBlock.km = mainBlock.km + perEasy;
+                    }
+                    // Regenerar desc si contiene los km antiguos
+                    if (typeof s.desc === 'string') {
+                        s.desc = s.desc.replace(new RegExp('\\b' + oldKm + 'km\\b'), newKm + 'km');
+                    }
+                });
+            }
+        } catch (_) { /* best-effort: nunca romper la generacion del plan */ }
 
         // Race day session
         const raceDateStr=localDateStr(raceDate);
