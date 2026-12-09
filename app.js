@@ -31483,8 +31483,6 @@
         if (!goalSecs || goalSecs <= 0) return null;
         if (!Array.isArray(activities) || activities.length === 0) return null;
 
-        // [v5.3 GAP 10 fix] RUNNING_TYPES vive en otro <script> block → puede quedar
-        // fuera de scope aquí (lanzaría y el try/catch ocultaría el badge). Fallback local.
         const _runTypes = (typeof RUNNING_TYPES !== 'undefined')
             ? RUNNING_TYPES : new Set(['easy','recovery','series','long','race','test']);
         const now = Date.now();
@@ -31496,103 +31494,204 @@
             const dms = new Date(a.dateStr+'T12:00:00').getTime();
             return (now - dms) < RIEGEL_PR_MAX_AGE_MS;
         });
-        if (running.length === 0) return null;
+        // [p425.151] ya no exigimos running.length>0 aqui: la prediccion del sistema (VDOT)
+        // puede existir aunque no haya activities mapeadas a bandas.
 
-        // Mejor tiempo en cada banda de distancia
-        // [p425.148] Guardar tambien dateStr + ageMs para penalizar marcas viejas
+        const bandLabelES = { '5K':'5K', '10K':'10K', 'HM':'media maratón', 'Marathon':'maratón' };
+        const _fmtAge = function(ms) {
+            const d = Math.round(ms / 86400000);
+            if (d <= 7) return 'reciente';
+            if (d <= 60) return 'hace ' + Math.round(d/7) + ' sem';
+            if (d <= 365) return 'hace ' + Math.round(d/30) + ' meses';
+            return 'hace ' + (Math.round(d/365*10)/10) + ' años';
+        };
+
+        // [p425.148] Mejor por banda con fecha
         const bestByBand = {};
+        // [p425.151] Ultima marca por banda (mas reciente, puede no ser la mejor)
+        const latestByBand = {};
         for (const band of RIEGEL_BANDS) {
             const inBand = running.filter(a => a.distKm >= band.min && a.distKm <= band.max);
             if (inBand.length === 0) continue;
+            // Mejor
             const bestA = inBand.reduce((best, a) => {
                 const t = a.durationSec || a.duration || a.movingTime;
                 const bt = best ? (best.durationSec || best.duration || best.movingTime) : Infinity;
                 return (t < bt) ? a : best;
             }, null);
-            if (!bestA) continue;
-            const bestT = bestA.durationSec || bestA.duration || bestA.movingTime;
-            const bestDateMs = new Date(bestA.dateStr + 'T12:00:00').getTime();
-            bestByBand[band.name] = { secs: bestT, distKm: band.distKm, bandName: band.name, dateStr: bestA.dateStr, ageMs: now - bestDateMs };
+            if (bestA) {
+                const bestT = bestA.durationSec || bestA.duration || bestA.movingTime;
+                const bestDateMs = new Date(bestA.dateStr + 'T12:00:00').getTime();
+                bestByBand[band.name] = { secs: bestT, distKm: band.distKm, bandName: band.name, dateStr: bestA.dateStr, ageMs: now - bestDateMs };
+            }
+            // Ultima (por fecha)
+            const latestA = inBand.reduce((latest, a) => {
+                const ms = new Date(a.dateStr+'T12:00:00').getTime();
+                const lms = latest ? new Date(latest.dateStr+'T12:00:00').getTime() : -Infinity;
+                return (ms > lms) ? a : latest;
+            }, null);
+            if (latestA) {
+                const latestT = latestA.durationSec || latestA.duration || latestA.movingTime;
+                const latestMs = new Date(latestA.dateStr+'T12:00:00').getTime();
+                latestByBand[band.name] = { secs: latestT, distKm: band.distKm, bandName: band.name, dateStr: latestA.dateStr, ageMs: now - latestMs };
+            }
         }
-        if (Object.keys(bestByBand).length === 0) return null;
 
-        // Identificar la banda del target
+        // [p425.151] Prediccion del sistema via cascada VDOT (PR > umbral COROS > VO2max > objetivo)
+        let systemPred = null;
+        try {
+            if (typeof _mrEstimateInitialVDOT === 'function' && typeof _goalSecsFromVDOT === 'function') {
+                const _dKey = (typeof planDist !== 'undefined') ? planDist : 'marathon';
+                const _vdot = _mrEstimateInitialVDOT(goalSecs, _dKey);
+                if (_vdot && _vdot >= 25 && _vdot <= 85) {
+                    const _predSecs = _goalSecsFromVDOT(_vdot, _dKey);
+                    if (_predSecs > 0) systemPred = { secs: _predSecs, vdot: Math.round(_vdot) };
+                }
+            }
+        } catch(_){}
+
+        // Identificar banda del target
         let targetBandName = null;
         if (Math.abs(targetKm - 42.195) < 1) targetBandName = 'Marathon';
         else if (Math.abs(targetKm - 21.097) < 1) targetBandName = 'HM';
         else if (Math.abs(targetKm - 10) < 1) targetBandName = '10K';
         else if (Math.abs(targetKm - 5) < 0.5) targetBandName = '5K';
 
-        // Priorizar: mismo distance → fallbacks por cercanía
-        let sourcePR = null;
-        if (targetBandName && bestByBand[targetBandName]) {
-            sourcePR = bestByBand[targetBandName];
+        // [p425.151] Seleccion de referencia PRIMARIA con prioridades inteligentes:
+        //  1. Marca RECIENTE en misma banda (<180d, best de la banda) → mejor señal
+        //  2. Prediccion del sistema (VDOT) si disponible → fitness actual real
+        //  3. Mejor marca en misma banda (aunque vieja)
+        //  4. Fallback banda proximas con Riegel (comportamiento previo)
+        let primaryRef = null; // { kind:'band_recent'|'system'|'band_best'|'band_fallback', secs, label, meta... }
+
+        if (targetBandName && bestByBand[targetBandName] && bestByBand[targetBandName].ageMs < 180 * 86400000) {
+            const b = bestByBand[targetBandName];
+            primaryRef = {
+                kind: 'band_recent',
+                secs: b.secs,  // marca directa, sin Riegel (misma distancia)
+                projectedSecs: b.secs,
+                label: 'Tu mejor ' + bandLabelES[b.bandName] + ' (' + secsToHMS(b.secs) + ', ' + _fmtAge(b.ageMs) + ')',
+                srcLbl: bandLabelES[b.bandName],
+                ageMs: b.ageMs,
+            };
+        } else if (systemPred) {
+            primaryRef = {
+                kind: 'system',
+                secs: systemPred.secs,
+                projectedSecs: systemPred.secs,
+                label: 'Predicción del sistema (VDOT ' + systemPred.vdot + ' basado en tus datos actuales)',
+                vdot: systemPred.vdot,
+                ageMs: 0,
+            };
+        } else if (targetBandName && bestByBand[targetBandName]) {
+            const b = bestByBand[targetBandName];
+            primaryRef = {
+                kind: 'band_best',
+                secs: b.secs,
+                projectedSecs: b.secs,
+                label: 'Tu mejor ' + bandLabelES[b.bandName] + ' (' + secsToHMS(b.secs) + ', ' + _fmtAge(b.ageMs) + ')',
+                srcLbl: bandLabelES[b.bandName],
+                ageMs: b.ageMs,
+            };
         } else {
+            // fallback: otra banda proyectada Riegel
             const order = RIEGEL_FALLBACK_PRIORITY[targetBandName] || ['HM','10K','5K','Marathon'];
             for (const name of order) {
-                if (bestByBand[name]) { sourcePR = bestByBand[name]; break; }
+                if (bestByBand[name]) {
+                    const b = bestByBand[name];
+                    const proj = b.secs * Math.pow(targetKm / b.distKm, RIEGEL_EXP);
+                    primaryRef = {
+                        kind: 'band_fallback',
+                        secs: b.secs,
+                        projectedSecs: proj,
+                        label: 'Tu ' + bandLabelES[b.bandName] + ' (' + secsToHMS(b.secs) + ', ' + _fmtAge(b.ageMs) + ') proyecta ' + secsToHMS(proj),
+                        srcLbl: bandLabelES[b.bandName],
+                        ageMs: b.ageMs,
+                    };
+                    break;
+                }
             }
         }
-        if (!sourcePR) return null;
+        if (!primaryRef) return null;
 
-        // Proyección Riegel: T2 = T1 × (D2/D1)^1.06
-        // Si es la MISMA distancia, la proyección es el propio PR (Riegel de 1.0 = 1.0)
-        const projectedSecs = sourcePR.secs * Math.pow(targetKm / sourcePR.distKm, RIEGEL_EXP);
+        const projectedSecs = primaryRef.projectedSecs;
         const ratio = goalSecs / projectedSecs;
 
-        // Labels amigables de distancia
-        const bandLabelES = { '5K':'5K', '10K':'10K', 'HM':'media maratón', 'Marathon':'maratón' };
-        const srcLbl = bandLabelES[sourcePR.bandName];
+        // [p425.151] Construir mensaje enriquecido: primaria + referencias secundarias
+        const _ageDays = Math.round((primaryRef.ageMs || 0) / 86400000);
+        const _isStale = _ageDays > 180 && primaryRef.kind !== 'system';
         const projFmt = secsToHMS(projectedSecs);
-        const srcFmt  = secsToHMS(sourcePR.secs);
 
-        // [p425.148] Cualificador de frescura: marca vieja (>180d) degrada la confianza del status.
-        // Alvaro reporta: media 1:45:43 fue tras lesion conservadora, no representa fitness real,
-        // y el validador la usaba como techo rechazando sub 3:12 realista por cardio actual.
-        const _ageDays = Math.round(sourcePR.ageMs / 86400000);
-        const _isStale = _ageDays > 180;
-        const _ageTxt = (_ageDays <= 7) ? 'reciente' : (_ageDays <= 60 ? `hace ${Math.round(_ageDays/7)} sem` : (_ageDays <= 365 ? `hace ${Math.round(_ageDays/30)} meses` : `hace ${Math.round(_ageDays/365*10)/10} años`));
-        const _srcInfo = `${srcLbl} (${srcFmt}, ${_ageTxt})`;
+        // Referencias secundarias (siempre que aporten info distinta a la primaria)
+        const _secondary = [];
+        // Prediccion sistema si NO es la primaria
+        if (primaryRef.kind !== 'system' && systemPred) {
+            _secondary.push('📊 Predicción del sistema (VDOT ' + systemPred.vdot + '): ' + secsToHMS(systemPred.secs));
+        }
+        // Ultima marca en banda target si existe Y es distinta de la primaria
+        if (targetBandName && latestByBand[targetBandName]) {
+            const lt = latestByBand[targetBandName];
+            const btSame = bestByBand[targetBandName] && bestByBand[targetBandName].dateStr === lt.dateStr;
+            if (!btSame) {
+                _secondary.push('📅 Tu última ' + bandLabelES[lt.bandName] + ': ' + secsToHMS(lt.secs) + ' (' + _fmtAge(lt.ageMs) + ')');
+            } else if (primaryRef.kind !== 'band_recent' && primaryRef.kind !== 'band_best') {
+                // Si la primary fue system/fallback pero hay best directa en banda, mostrarla
+                _secondary.push('📅 Tu mejor ' + bandLabelES[lt.bandName] + ': ' + secsToHMS(lt.secs) + ' (' + _fmtAge(lt.ageMs) + ')');
+            }
+        }
 
         let status, color, emoji, label, message;
+        const pct = Math.round((1 - ratio) * 100);
+
         if (ratio > 1.10) {
             status = 'conservative';
-            color = '#60a5fa';  // azul info
+            color = '#60a5fa';
             emoji = 'ℹ️';
             label = 'Conservador';
-            message = `Tu ${_srcInfo} proyecta ~${projFmt}. Podrías apuntar más alto si quisieras.`;
+            message = primaryRef.label + ' sugiere ~' + projFmt + '. Podrías apuntar más alto si quisieras.';
         } else if (ratio > 0.98) {
             status = 'realistic';
-            color = '#22c55e';  // verde
+            color = '#22c55e';
             emoji = '✓';
             label = 'Realista';
-            message = `Basado en tu ${_srcInfo} · Proyección Riegel ~${projFmt} · Objetivo alineado.`;
+            message = primaryRef.label + ' · Objetivo ' + secsToHMS(goalSecs) + ' alineado con ~' + projFmt + '.';
         } else if (ratio > 0.94) {
             status = 'ambitious';
-            color = '#fbbf24';  // ámbar
+            color = '#fbbf24';
             emoji = '⚠';
             label = 'Ambicioso';
-            const pct = Math.round((1 - ratio) * 100);
-            message = `Tu ${_srcInfo} proyecta ${projFmt}. Objetivo un ${pct}% más rápido: alcanzable con constancia.`;
+            message = primaryRef.label + ' sugiere ' + projFmt + '. Objetivo un ' + pct + '% más rápido: alcanzable con constancia.';
         } else {
-            // [p425.148] Si la fuente es vieja (>180d) degradar de unrealistic a ambitious,
-            // porque una marca antigua puede no reflejar el fitness actual.
-            const pct = Math.round((1 - ratio) * 100);
+            // Mejora >6%: cualificar segun fuente
             if (_isStale) {
+                // Fuente vieja → degradar status, el fitness actual puede ser mejor
                 status = 'ambitious';
                 color = '#fbbf24';
                 emoji = '⚠';
                 label = 'Ambicioso (marca antigua)';
-                message = `Tu ${_srcInfo} proyecta ${projFmt}. Mejora del ${pct}% es alta pero la marca de referencia es de ${_ageTxt} — puede no reflejar tu fitness actual. Si tienes marcas recientes mejores, el objetivo puede ser realista.`;
+                message = primaryRef.label + ' sugiere ' + projFmt + '. Mejora del ' + pct + '% es alta pero la referencia es de ' + _fmtAge(primaryRef.ageMs) + ' — puede no reflejar tu fitness actual.';
+            } else if (primaryRef.kind === 'system') {
+                // La prediccion del sistema (VDOT) es fiable; mejora >6% sigue siendo dura
+                status = 'ambitious';
+                color = '#fbbf24';
+                emoji = '⚠';
+                label = 'Ambicioso';
+                message = primaryRef.label + ' estima ' + projFmt + '. Objetivo un ' + pct + '% más rápido: exige plan estricto y buen día.';
             } else {
                 status = 'unrealistic';
-                color = '#ef4444';  // rojo
+                color = '#ef4444';
                 emoji = '⛔';
                 label = 'Poco realista';
-                message = `Tu ${_srcInfo} proyecta ${projFmt}. Mejora del ${pct}% en un ciclo es muy difícil sin riesgo de lesión o abandono.`;
+                message = primaryRef.label + ' sugiere ' + projFmt + '. Mejora del ' + pct + '% en un ciclo es muy difícil sin riesgo de lesión o abandono.';
             }
         }
-        return { status, ratio, projectedSecs, sourcePR, label, message, color, emoji };
+
+        // Añadir referencias secundarias al mensaje
+        if (_secondary.length > 0) {
+            message += '\n\n' + _secondary.join('\n');
+        }
+
+        return { status, ratio, projectedSecs, sourcePR: primaryRef, label, message, color, emoji };
     }
 
     // Actualiza el badge de realismo del panel objetivo
