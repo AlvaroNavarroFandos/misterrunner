@@ -31635,10 +31635,29 @@
             if (!btSame) {
                 _secondary.push('📅 Tu última ' + bandLabelES[lt.bandName] + ': ' + secsToHMS(lt.secs) + ' (' + _fmtAge(lt.ageMs) + ')');
             } else if (primaryRef.kind !== 'band_recent' && primaryRef.kind !== 'band_best') {
-                // Si la primary fue system/fallback pero hay best directa en banda, mostrarla
                 _secondary.push('📅 Tu mejor ' + bandLabelES[lt.bandName] + ': ' + secsToHMS(lt.secs) + ' (' + _fmtAge(lt.ageMs) + ')');
             }
         }
+        // [p425.152] Marcas personales del profile (vienen de club.js via profileData.marcas).
+        // Alvaro: 'coge el VDOT, los que tienen coros tienen prediccion de marcas y en
+        // Marcas Personales en club.js salen las mejores hechas por ti'. Las marcas
+        // del profile son la fuente de verdad user-curated; el VDOT ya las consume via
+        // _mrEstimateInitialVDOT, aqui las exponemos al user para transparencia.
+        try {
+            if (typeof profileData !== 'undefined' && profileData && profileData.marcas) {
+                const _m = profileData.marcas;
+                const _marcasLines = [];
+                if (_m.m && String(_m.m) !== '—') _marcasLines.push('🏅 Maratón: ' + _m.m);
+                if (_m.hm && String(_m.hm) !== '—') _marcasLines.push('🏅 Media: ' + _m.hm);
+                const _k10 = _m['10k'] || _m.k10;
+                if (_k10 && String(_k10) !== '—') _marcasLines.push('🏅 10K: ' + _k10);
+                const _k5 = _m['5k'] || _m.k5;
+                if (_k5 && String(_k5) !== '—') _marcasLines.push('🏅 5K: ' + _k5);
+                if (_marcasLines.length > 0) {
+                    _secondary.push('Marcas personales:\n  ' + _marcasLines.join('\n  '));
+                }
+            }
+        } catch(_) {}
 
         let status, color, emoji, label, message;
         const pct = Math.round((1 - ratio) * 100);
@@ -33012,18 +33031,10 @@
             const targetSec = targetMin * 60;
             // [v5.3 Long tiempo] Variante + metadatos → _buildLongSession deriva km/tiempo.
             let variant, mpRatio = null;
-            // [p425.150 HOTFIX] targetSec esta declarado const arriba, no podiamos reasignarlo
-            // en isDeloadWeek (Safari: "Attempted to assign to readonly property", Chrome:
-            // "Assignment to constant variable"). Usamos multiplicador separado y aplicamos
-            // al construir meta. Mismo resultado funcional sin violar la inmutabilidad.
             let _longTargetMult = 1;
             if(ph==='taper')      variant = 'taper';
             else if(ph==='base')  variant = 'base';
             else if(isDeloadWeek) {
-                // [p425.148] descarga ya NO es easy puro: long reducido a 65% del nominal
-                // con mini-bloque 1x3km MP para MANTENER estimulo especifico (sin cargarlo).
-                // Alvaro: "en descarga baja km y quita series, pero el long puede llevar
-                // un pequeño bloque RM para no perder especificidad".
                 variant = 'deload-mp';
                 _longTargetMult = 0.65;
             }
@@ -33032,7 +33043,29 @@
                 mpRatio = _computeMpRatio(ph, wn, phaseLen);
             }
             else                  variant = 'progressive';
-            const _effTargetSec = Math.round(targetSec * _longTargetMult);
+            // [p425.152 p153] Rampa suave en long de las 2 primeras sem de build si hay
+            // maraton reciente <30d. Protege la cadena posterior post-maraton evitando
+            // que el primer long sea tan agresivo como la fase build normal. Alvaro
+            // post-Valencia 2026: 'el long de la sem 1 (28km) y sem 2 (32km) son
+            // demasiado para empezar, ajustalo a 21-22 y 24-27 para prevenir lesiones'.
+            // Detecta maraton reciente con activities[].distKm 41-43 en los ultimos 30d.
+            let _rampMult = 1;
+            try {
+                if (ph === 'build' && (wn === 0 || wn === 1) && Array.isArray(activities)) {
+                    const _nowMs = Date.now();
+                    const _recentMaraton = activities.some(function(a) {
+                        if (!a || typeof a.distKm !== 'number') return false;
+                        if (a.distKm < 41 || a.distKm > 43) return false;
+                        if (!a.dateStr) return false;
+                        const _ams = new Date(a.dateStr + 'T12:00:00').getTime();
+                        return (_nowMs - _ams) < 30 * 86400000;
+                    });
+                    if (_recentMaraton) {
+                        _rampMult = (wn === 0) ? 0.78 : 0.83;
+                    }
+                }
+            } catch (_) {}
+            const _effTargetSec = Math.round(targetSec * _longTargetMult * _rampMult);
             const meta = { variant, targetSec: _effTargetSec, ph, wn, mpRatio, fcE, fcM, planDist: _distKey };
             return _buildLongSession(meta, paces);
         }
@@ -34309,8 +34342,34 @@
             const adjustedDefs = isDeloadWeek
                 ? sessionDefs.map(s=>{
                     const newDist = Math.max(4, Math.round(s.dist*0.70));
-                    // [v5.2 GAP 8] Tests también se degradan si caen en deload (defensa; _adjustDeloadWeekIdx debería evitarlo)
                     const wasSeries = s.type === 'series' || s.type === 'test';
+                    // [p425.152 p155] Chispa MP en descarga: en vez de easy puro, meter
+                    // un mini-bloque 2x1km MP rec 2' para mantener especificidad sin
+                    // cargar. Alvaro: "podemos meter calidad suave en las de descarga
+                    // para hacerlo menos monotono, al final sino los 5 dias es entreno
+                    // suave y se hace un poco aburrido".
+                    if (wasSeries) {
+                        const _chispaTotalKm = Math.max(8, Math.min(12, newDist));
+                        const _wuKm = Math.max(4, _chispaTotalKm - 2 /*MP*/ - 0.8 /*rec*/ - 1 /*CD*/);
+                        return Object.assign({}, s, {
+                            dist: Math.round(_chispaTotalKm),
+                            type: 'series',
+                            pace: paces.marathon,
+                            desc: '✨ Descarga con chispa · ' + Math.round(_chispaTotalKm) + 'km · 2×1km @ MP rec 2\'',
+                            blocks: [
+                                { label:'Calentamiento', detail: _wuKm + 'km easy · ' + easyRange(paces) + '/km', color:'#60a5fa', km:_wuKm },
+                                { label:'Mini-bloque MP 2×1km',
+                                  detail: 'Ritmo Maratón · rec 2\' easy · chispa de calidad descarga',
+                                  color:'#c9a84c', km:0, repeat:2,
+                                  reps:[
+                                    { label:'1km @ MP', detail: marathonRange(paces) + '/km · ritmo objetivo', color:'#c9a84c', km:1, _rampMP:paces.marathon },
+                                    { label:'Recuperación 2\'', detail:'trote easy · ≈ 400m', color:'#60a5fa', km:0.4 }
+                                  ]
+                                },
+                                { label:'Enfriamiento', detail:'1km easy · cierre', color:'#60a5fa', km:1 }
+                            ]
+                        });
+                    }
                     const finalType = wasSeries ? 'easy' : s.type;
                     // Desc coherente al type final + newDist
                     let newDesc;
@@ -34380,9 +34439,21 @@
                 const curr = weeks[i];
                 if (curr.isDeload) continue;           // descarga baja por disenio
                 if (curr.phase === 'taper') continue;  // taper tiene su propia curva
-                const prevKm = _weekKmSum(prev);
+                // [p425.152 p156] Si la semana previa es descarga, la referencia debe ser
+                // la ultima build pre-descarga, no la descarga en si. Asi garantizamos que
+                // la primera build post-descarga SUPERA el pico anterior (progresion real).
+                let referenceWeek = prev;
+                if (prev.isDeload) {
+                    for (let k = i-2; k >= 0; k--) {
+                        if (!weeks[k].isDeload && weeks[k].phase !== 'taper') {
+                            referenceWeek = weeks[k];
+                            break;
+                        }
+                    }
+                }
+                const prevKm = _weekKmSum(referenceWeek);
                 const currKm = _weekKmSum(curr);
-                const MIN_DELTA = 2; // minimo +2km sobre la semana previa
+                const MIN_DELTA = 2; // minimo +2km sobre la semana referencia
                 if (currKm >= prevKm + MIN_DELTA) continue;
                 const deficit = (prevKm + MIN_DELTA) - currKm;
                 // Localizar easies candidatas a ampliar
@@ -34419,6 +34490,41 @@
             blocks:[{label:`🏅 ${distCfg.label.toUpperCase()}`,detail:`Objetivo ${goalStr||secsToHMS(goalSecs)} · Ritmo ${fmtPace(paces.marathon)}/km`,color:'#e879f9'}],
             desc:`🏅 MARATÓN · Ritmo objetivo ${fmtPace(paces.marathon)}/km`
         });
+
+        // [p425.152 p158] Activacion pre-race (dia antes del maraton): 4km easy + 4x100m
+        // strides para despertar sistema neuromuscular sin acumular fatiga. Alvaro:
+        // 'Acepto 5km + strides o algo asi de activacion que es lo de siempre bien, quiero
+        // que aparezca y vienes descanso total solo easy L M y X'.
+        // buildWeekSessions ya excluye el dia anterior al race via effectiveDays filter,
+        // asi que aqui empujamos la activacion limpiamente.
+        try {
+            const _preRaceMs = raceDate.getTime() - 86400000;
+            const _preRaceDate = new Date(_preRaceMs);
+            _preRaceDate.setHours(0,0,0,0);
+            const _preRaceDateStr = localDateStr(_preRaceDate);
+            const _preRaceDow = _preRaceDate.getDay();
+            const _fcE = `${Math.round(lt*0.80)}-${Math.round(lt*0.91)}`;
+            // Strides a ritmo ~ 5K race pace (interval * 0.95)
+            const _stridesPace = Math.round(paces.interval * 0.95);
+            lastWeek.sessions.push({
+                dayOfWeek: _preRaceDow,
+                dateStr: _preRaceDateStr,
+                dayName: DAY_NAMES[_preRaceDow],
+                type: 'series',
+                dist: 5,
+                pace: paces.easy,
+                fc: _fcE,
+                blocks: [
+                    { label:'Rodaje easy', detail:`4km · ${easyRange(paces)}/km · activación suave`, color:'#60a5fa', km:4 },
+                    { label:'Strides 4×100m',
+                      detail: `~${fmtPace(_stridesPace)}/km · progresión neural · rec 90" andando · despierta las piernas sin fatiga`,
+                      color:'#f87171', km:0.4 },
+                    { label:'Vuelta', detail:'0.6km suave · cierre breve', color:'#60a5fa', km:0.6 }
+                ],
+                desc: `🔥 Activación pre-race · 4km easy + 4×100m strides`
+            });
+        } catch(_) { /* best-effort: nunca romper la generacion por un fallo en pre-race */ }
+
         lastWeek.sessions.sort((a,b)=>((a.dayOfWeek+6)%7)-((b.dayOfWeek+6)%7));
 
         const goalHMS=goalStr||secsToHMS(goalSecs);
