@@ -9058,8 +9058,8 @@
             var fakeAct = { outfit: state, shoeColor: shoeColor };
             if (typeof buildOutfitFull === 'function') {
                 try {
-                    // [p425.162 + p425.164] zoom 1.5 para preview 200px alto (aprovecha mejor espacio)
-                    outEl.innerHTML = '<div style="zoom:1.5;width:100px;height:130px;">' + buildOutfitFull(fakeAct) + '</div>';
+                    // [p425.165] preview MAS grande: zoom 2.1 + wrapper 100x160 (contenedor 260px)
+                    outEl.innerHTML = '<div style="zoom:2.1;width:100px;height:160px;">' + buildOutfitFull(fakeAct) + '</div>';
                 } catch(e) {
                     console.warn('[MR][aiw] buildOutfitFull error:', e);
                     outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
@@ -9185,6 +9185,20 @@
     }
     window._aiwOnShoeChange = _aiwOnShoeChange;
 
+    // [p425.165] Equilibrio izquierda/derecha (slider 40-60, default 50)
+    function _aiwOnBalanceChange(v) {
+        var val = parseInt(v, 10) || 50;
+        if (val < 40) val = 40; if (val > 60) val = 60;
+        _aiwState.balance = val; // % izquierdo
+        var txt = document.getElementById('aiw-c2-balance-txt');
+        if (txt) {
+            var right = 100 - val;
+            var color = Math.abs(val - 50) <= 1 ? 'var(--tw)' : (Math.abs(val - 50) <= 3 ? '#fbbf24' : '#ef4444');
+            txt.innerHTML = '<span style="color:' + color + ';">' + val + '% / ' + right + '%</span>';
+        }
+    }
+    window._aiwOnBalanceChange = _aiwOnBalanceChange;
+
     // [p425.159] Color setters para camiseta/pantalón/calcetines
     function _aiwSetShirtColor(hex) {
         try { if (typeof outfitState === 'object' && outfitState) { outfitState.shirtColor1 = hex; } } catch(_){}
@@ -9265,7 +9279,8 @@
             rpe: _aiwState.rpe,
             shoeId: _aiwState.shoeId,
             type: _aiwState.type,
-            title: _aiwState.title
+            title: _aiwState.title,
+            balance: _aiwState.balance || 50
         };
         if (typeof _aiwResolve === 'function') { var r = _aiwResolve; _aiwResolve = null; r(result); }
         try { closeSheet('aiw-sheet'); } catch(_){}
@@ -9285,7 +9300,8 @@
             context: context || null,
             rpe: null,
             shoeId: (activity && activity.shoeId) ? activity.shoeId : null,
-            type: (activity && activity.type) ? activity.type : 'easy'
+            type: (activity && activity.type) ? activity.type : 'easy',
+            balance: 50 // [p425.165] default 50/50
         };
         // Render card 1
         try { _aiwRenderCard1(); } catch(e) { console.warn('[MR][aiw] renderCard1:', e); }
