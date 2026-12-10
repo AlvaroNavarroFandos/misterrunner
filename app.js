@@ -9056,8 +9056,10 @@
             var fakeAct = { outfit: state, shoeColor: shoeColor };
             if (typeof buildOutfitFull === 'function') {
                 try {
-                    // [p425.160] preview MAS GRANDE y centrado: scale 2.1 + height contenedor 260px
-                    outEl.innerHTML = '<div style="transform:scale(2.1);transform-origin:center center;display:flex;align-items:center;justify-content:center;height:100%;width:100%;">' + buildOutfitFull(fakeAct) + '</div>';
+                    // [p425.161] Wrapper interno de tamaño FIJO para que el scale no descoloque.
+                    // buildOutfitFull devuelve div con height/width 100% → al poner scale se
+                    // descentra. Wrapper fijo 80x180px centrado en el hueco + scale 1.9 dentro.
+                    outEl.innerHTML = '<div style="width:80px;height:180px;transform:scale(1.9);transform-origin:center center;">' + buildOutfitFull(fakeAct) + '</div>';
                 } catch(e) {
                     console.warn('[MR][aiw] buildOutfitFull error:', e);
                     outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
