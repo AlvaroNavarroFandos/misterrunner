@@ -9058,10 +9058,8 @@
             var fakeAct = { outfit: state, shoeColor: shoeColor };
             if (typeof buildOutfitFull === 'function') {
                 try {
-                    // [p425.162] FIX centrado: usar CSS zoom (afecta layout, respeta flex-center
-                    // del padre) en vez de transform:scale (no afecta layout, se descuadra).
-                    // Zoom funciona en Chrome/Safari/Edge (iOS incluido).
-                    outEl.innerHTML = '<div style="zoom:1.9;width:80px;height:120px;">' + buildOutfitFull(fakeAct) + '</div>';
+                    // [p425.162 + p425.164] zoom 1.5 para preview 200px alto (aprovecha mejor espacio)
+                    outEl.innerHTML = '<div style="zoom:1.5;width:100px;height:130px;">' + buildOutfitFull(fakeAct) + '</div>';
                 } catch(e) {
                     console.warn('[MR][aiw] buildOutfitFull error:', e);
                     outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
@@ -15542,24 +15540,16 @@
         `;
         const p = (sl === 'long') ? pLong : pShort;
         let fillDef = '', fillAttr = c1;
-        // [p425.163] Soporte para 5 variantes de estilo: plain / vstripes (ancha, 3 rayas)
-        // / vstripes-thin (fina, muchas rayas) / hstripes (ancha) / hstripes-thin (fina)
-        if (pattern === 'vstripes') {
-            // Rayas verticales ANCHAS (~3 rayas visibles)
-            fillDef = `<pattern id="${id}p" x="0" y="0" width="34" height="110" patternUnits="userSpaceOnUse">
-              <rect width="17" height="110" fill="${c1}"/><rect x="17" width="17" height="110" fill="${c2}"/>
-            </pattern>`;
-            fillAttr = `url(#${id}p)`;
-        } else if (pattern === 'vstripes-thin') {
+        // [p425.163 upd p425.164] Variantes de estilo: plain / vstripes (UNA banda vertical
+        // central gruesa) / vstripes-thin (muchas rayas finas) / hstripes (UNA banda
+        // horizontal central) / hstripes-thin (muchas rayas finas horizontales)
+        // Alvaro: 'en vez de rayas anchas vamos a poner una sola raya gruesa en el centro
+        // tanto la opcion vertical como la horizontal'. Para vstripes/hstripes "wide"
+        // usamos base c1 + rect centrado c2 overlay (no pattern repetitivo).
+        if (pattern === 'vstripes-thin') {
             // Rayas verticales FINAS (muchas rayas)
             fillDef = `<pattern id="${id}p" x="0" y="0" width="10" height="110" patternUnits="userSpaceOnUse">
               <rect width="5" height="110" fill="${c1}"/><rect x="5" width="5" height="110" fill="${c2}"/>
-            </pattern>`;
-            fillAttr = `url(#${id}p)`;
-        } else if (pattern === 'hstripes') {
-            // Rayas horizontales ANCHAS
-            fillDef = `<pattern id="${id}p" x="0" y="0" width="110" height="34" patternUnits="userSpaceOnUse">
-              <rect width="110" height="17" fill="${c1}"/><rect y="17" width="110" height="17" fill="${c2}"/>
             </pattern>`;
             fillAttr = `url(#${id}p)`;
         } else if (pattern === 'hstripes-thin') {
@@ -15569,12 +15559,21 @@
             </pattern>`;
             fillAttr = `url(#${id}p)`;
         }
+        // [p425.164] vstripes / hstripes como banda CENTRAL (1 sola raya gruesa), no pattern
+        var centerBand = '';
+        if (pattern === 'vstripes') {
+            // Banda vertical central ancho 26 (viewBox 100) → centrada entre x=37 y x=63
+            centerBand = `<rect x="37" y="0" width="26" height="104" fill="${c2}"/>`;
+        } else if (pattern === 'hstripes') {
+            // Banda horizontal central alto 26 (viewBox 104) → centrada entre y=39 y y=65
+            centerBand = `<rect x="0" y="39" width="100" height="26" fill="${c2}"/>`;
+        }
         return `<svg width="${w}" height="${w}" viewBox="0 0 100 104" xmlns="http://www.w3.org/2000/svg">
           <defs>
             ${fillDef}
             <clipPath id="${id}c"><path d="${p}"/></clipPath>
           </defs>
-          <g clip-path="url(#${id}c)"><rect x="0" y="0" width="100" height="104" fill="${fillAttr}"/></g>
+          <g clip-path="url(#${id}c)"><rect x="0" y="0" width="100" height="104" fill="${fillAttr}"/>${centerBand}</g>
           <path d="${p}" fill="none" stroke="${_outfitStroke(c1)}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
         </svg>`;
     }
