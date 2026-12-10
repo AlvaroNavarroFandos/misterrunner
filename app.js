@@ -9037,15 +9037,47 @@
     }
     window._aiwSelectRpe = _aiwSelectRpe;
 
+    // [p425.166] Stack propio de preview para el wizard — construye un inline-flex vertical
+    // con ALTURA NATURAL (sin height:100%), centrado real por el flex padre. Primitivos usados:
+    // shirtWithVestHTML (camiseta+chaleco), _outfitRenderBottoms (pantalón/mallas),
+    // _outfitRenderSocks (calcetines), buildShoePair (zapas).
+    function _aiwBuildPreviewStack(state, shoeColor) {
+        var o = state;
+        if (!o) {
+            return '<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;">'
+                + ((typeof buildShoePair === 'function') ? buildShoePair(shoeColor) : '')
+                + '</div>';
+        }
+        var bottomsH = ((typeof _outfitBottomsType === 'function' && _outfitBottomsType(o)) === 'tights') ? 36 : 18;
+        var shirtHtml = (typeof shirtWithVestHTML === 'function') ? shirtWithVestHTML(o, 36, 36) : '';
+        var bottomsHtml = (typeof _outfitRenderBottoms === 'function') ? _outfitRenderBottoms(o, 28, bottomsH) : '';
+        var socksHtml = (typeof _outfitRenderSocks === 'function') ? _outfitRenderSocks(o) : '';
+        var shoesHtml = (typeof buildShoePair === 'function') ? buildShoePair(shoeColor) : '';
+        return '<div style="display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;">'
+            + shirtHtml
+            + bottomsHtml
+            + socksHtml
+            + '<div style="margin-top:1px;">' + shoesHtml + '</div>'
+            + '</div>';
+    }
+    window._aiwBuildPreviewStack = _aiwBuildPreviewStack;
+
     function _aiwRenderCard3() {
-        // [p425.158] Outfit preview con buildOutfitFull (mismo SVG stack que biblioteca)
+        // [p425.166] Preview outfit con STACK PROPIO (no buildOutfitFull).
+        // ROOT CAUSE del bug "descentrado + camiseta no aparece":
+        //  - buildOutfitFull devuelve un <div height:100% width:100% justify-content:flex-start>
+        //    que ocupa TODO el wrapper y pega todo arriba. Con zoom:2.1 el flex child se escala
+        //    pero el layout interno sigue con flex-start → stack apiñado arriba izquierda.
+        //  - La camiseta a tamaño 30x30 con zoom 2.1 queda 63x63 real; otros elementos también
+        //    pequeños. Al no caber todo el stack dentro del hueco se cortaba visualmente.
+        // FIX: construir un STACK propio con tamaños GRANDES NATURALES (camiseta 36x36, pantalón
+        // 28x18/36, etc) usando los primitivos directamente, dentro de un inline-flex de ALTURA
+        // NATURAL (~95px). Wrapper externo flex-center real + wrapper interno transform:scale(1.9)
+        // con transform-origin:center. El layout padre ve el stack a tamaño pre-scale y lo centra;
+        // visualmente queda escalado 1.9x bien centrado en el hueco de 200px.
         var outEl = document.getElementById('aiw-c3-outfit');
         if (outEl) {
             var state = (typeof outfitState === 'object' && outfitState) ? outfitState : null;
-            // [p425.162] FIX color zapas: _mapDbRowToShoe transforma color_hex → colorHex
-            // (camelCase), igual retired_at → retiredAt. Por eso sh.color_hex era siempre
-            // undefined y el fallback gris #4a5568 se aplicaba a todas. Ahora leer colorHex
-            // (que ya trae default '#1C1C1E' negro desde el mapper).
             var shoeColor = null;
             try {
                 if (typeof shoes !== 'undefined' && Array.isArray(shoes) && _aiwState.shoeId) {
@@ -9055,17 +9087,12 @@
                     }
                 }
             } catch(e){ console.warn('[MR][aiw] shoeColor resolve:', e); }
-            var fakeAct = { outfit: state, shoeColor: shoeColor };
-            if (typeof buildOutfitFull === 'function') {
-                try {
-                    // [p425.165] preview MAS grande: zoom 2.1 + wrapper 100x160 (contenedor 260px)
-                    outEl.innerHTML = '<div style="zoom:2.1;width:100px;height:160px;">' + buildOutfitFull(fakeAct) + '</div>';
-                } catch(e) {
-                    console.warn('[MR][aiw] buildOutfitFull error:', e);
-                    outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
-                }
-            } else {
-                outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Outfit no disponible</div>';
+            try {
+                var stackHtml = _aiwBuildPreviewStack(state, shoeColor);
+                outEl.innerHTML = '<div style="transform:scale(2.3);transform-origin:center center;">' + stackHtml + '</div>';
+            } catch(e) {
+                console.warn('[MR][aiw] preview stack error:', e);
+                outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
             }
         }
         // Resaltar botones activos de toggles
