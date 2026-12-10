@@ -9042,18 +9042,22 @@
         var outEl = document.getElementById('aiw-c3-outfit');
         if (outEl) {
             var state = (typeof outfitState === 'object' && outfitState) ? outfitState : null;
-            // Resolver shoeColor desde la zapa seleccionada
+            // [p425.160] Resolver shoeColor desde la zapa seleccionada con fallbacks
             var shoeColor = null;
             try {
                 if (typeof shoes !== 'undefined' && Array.isArray(shoes) && _aiwState.shoeId) {
                     var sh = shoes.find(function(x){ return String(x.id) === String(_aiwState.shoeId); });
-                    if (sh && sh.color_hex) shoeColor = sh.color_hex;
+                    if (sh) {
+                        // Preferir color_hex > custom_color > fallback gris medio para que SIEMPRE se vea algo
+                        shoeColor = sh.color_hex || sh.customColor || sh.color || '#4a5568';
+                    }
                 }
-            } catch(_){}
+            } catch(e){ console.warn('[MR][aiw] shoeColor resolve:', e); }
             var fakeAct = { outfit: state, shoeColor: shoeColor };
             if (typeof buildOutfitFull === 'function') {
                 try {
-                    outEl.innerHTML = '<div style="transform:scale(1.4);transform-origin:center;height:150px;">' + buildOutfitFull(fakeAct) + '</div>';
+                    // [p425.160] preview MAS GRANDE y centrado: scale 2.1 + height contenedor 260px
+                    outEl.innerHTML = '<div style="transform:scale(2.1);transform-origin:center center;display:flex;align-items:center;justify-content:center;height:100%;width:100%;">' + buildOutfitFull(fakeAct) + '</div>';
                 } catch(e) {
                     console.warn('[MR][aiw] buildOutfitFull error:', e);
                     outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
