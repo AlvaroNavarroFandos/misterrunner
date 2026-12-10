@@ -8932,7 +8932,12 @@
         var typeLabel = (typeof _RPE_SESSION_LABELS !== 'undefined' && _RPE_SESSION_LABELS[a.type]) ? _RPE_SESSION_LABELS[a.type] : (a.type || 'Actividad');
         var dateStr = a.dateStr || '';
         var titleEl = document.getElementById('aiw-c1-title');
-        if (titleEl) titleEl.textContent = '🏃 ' + typeLabel + (a.name ? ' · ' + a.name : '');
+        if (titleEl) {
+            // [p425.158] Titulo editable: input text
+            var initialTitle = a.name ? a.name : (typeLabel + ' · ' + (a.dateStr || ''));
+            titleEl.value = initialTitle;
+            _aiwState.title = initialTitle;
+        }
         var subEl = document.getElementById('aiw-c1-subtitle');
         if (subEl) subEl.textContent = dateStr;
         // Selector tipo
@@ -9033,42 +9038,62 @@
     window._aiwSelectRpe = _aiwSelectRpe;
 
     function _aiwRenderCard3() {
-        // Outfit preview via SVG del outfit actual (lectura)
+        // [p425.158] Outfit preview con buildOutfitFull (mismo SVG stack que biblioteca)
         var outEl = document.getElementById('aiw-c3-outfit');
         if (outEl) {
             var state = (typeof outfitState === 'object' && outfitState) ? outfitState : null;
-            if (state) {
-                var shirtCol1 = state.shirtColor1 || '#0057FF';
-                var shortsCol = state.shortsColor || '#1C1C1E';
-                var socksCol  = state.socksColor || '#F5F5F5';
-                var sleeve    = state.shirtSleeve || 'short';
-                var bottoms   = state.bottomsType || 'short';
-                var socks     = state.sockType || 'long';
-                // SVG simple con 4 iconos en fila: camiseta · pantalón · calcetines · zapatillas
-                var html = '<div style="display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;">';
-                // Camiseta
-                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + shirtCol1 + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">👕</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (sleeve === 'long' ? 'Manga larga' : 'Manga corta') + '</div></div>';
-                // Pantalon/mallas
-                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + shortsCol + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">' + (bottoms === 'long' ? '👖' : '🩳') + '</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (bottoms === 'long' ? 'Mallas' : 'Pantalón corto') + '</div></div>';
-                // Calcetines
-                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + socksCol + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#000;font-size:10px;font-weight:700;border:1px solid var(--border);">🧦</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (socks === 'long' ? 'Calc. largos' : 'Calc. cortos') + '</div></div>';
-                // Zapatillas (se renderizan según la selección actual)
-                var currentShoe = _aiwState.shoeId;
-                var shoeColor = '#C9A84C';
+            // Resolver shoeColor desde la zapa seleccionada
+            var shoeColor = null;
+            try {
+                if (typeof shoes !== 'undefined' && Array.isArray(shoes) && _aiwState.shoeId) {
+                    var sh = shoes.find(function(x){ return String(x.id) === String(_aiwState.shoeId); });
+                    if (sh && sh.color_hex) shoeColor = sh.color_hex;
+                }
+            } catch(_){}
+            var fakeAct = { outfit: state, shoeColor: shoeColor };
+            if (typeof buildOutfitFull === 'function') {
                 try {
-                    if (typeof shoes !== 'undefined' && Array.isArray(shoes) && currentShoe) {
-                        var sh = shoes.find(function(x){ return String(x.id) === String(currentShoe); });
-                        if (sh && sh.color_hex) shoeColor = sh.color_hex;
-                    }
-                } catch(_){}
-                html += '<div style="text-align:center;" id="aiw-shoe-icon-wrap"><div id="aiw-shoe-icon" style="width:48px;height:48px;background:' + shoeColor + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">👟</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">Zapas</div></div>';
-                html += '</div>';
-                outEl.innerHTML = html;
+                    outEl.innerHTML = '<div style="transform:scale(1.4);transform-origin:center;height:150px;">' + buildOutfitFull(fakeAct) + '</div>';
+                } catch(e) {
+                    console.warn('[MR][aiw] buildOutfitFull error:', e);
+                    outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
+                }
             } else {
-                outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Sin outfit configurado</div>';
+                outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Outfit no disponible</div>';
             }
         }
-        // Dropdown zapatillas de rotacion personal
+        // Resaltar botones activos de toggles
+        try {
+            var state2 = outfitState || {};
+            ['short','long'].forEach(function(v) {
+                var btn = document.querySelector('[data-aiw-sleeve="' + v + '"]');
+                if (btn) {
+                    var active = (state2.shirtSleeve || 'short') === v;
+                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
+                    btn.style.color = active ? '#fff' : 'var(--ts)';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                }
+            });
+            ['short','tights'].forEach(function(v) {
+                var btn = document.querySelector('[data-aiw-bottoms="' + v + '"]');
+                if (btn) {
+                    var active = (state2.bottomsType || 'short') === v;
+                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
+                    btn.style.color = active ? '#fff' : 'var(--ts)';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                }
+            });
+            ['short','long'].forEach(function(v) {
+                var btn = document.querySelector('[data-aiw-sock="' + v + '"]');
+                if (btn) {
+                    var active = (state2.sockType || 'long') === v;
+                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
+                    btn.style.color = active ? '#fff' : 'var(--ts)';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                }
+            });
+        } catch(_){}
+        // Dropdown zapas rotacion personal
         var shoeSelect = document.getElementById('aiw-c3-shoe');
         if (shoeSelect) {
             var opts = '';
@@ -9092,12 +9117,33 @@
                 opts = '<option value="">— Error cargando zapas —</option>';
             }
             shoeSelect.innerHTML = opts;
-            shoeSelect.onchange = function() {
-                _aiwState.shoeId = this.value || null;
-                _aiwRenderCard3(); // repintar outfit para actualizar color zapas
-            };
         }
     }
+
+    // [p425.158] Setters de outfit para toggles Card 3
+    function _aiwSetSleeve(v) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.shirtSleeve = v; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetSleeve = _aiwSetSleeve;
+
+    function _aiwSetBottoms(v) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.bottomsType = v; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetBottoms = _aiwSetBottoms;
+
+    function _aiwSetSock(v) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.sockType = v; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetSock = _aiwSetSock;
+
+    function _aiwOnShoeChange(v) {
+        _aiwState.shoeId = v || null;
+        _aiwRenderCard3();
+    }
+    window._aiwOnShoeChange = _aiwOnShoeChange;
 
     function _aiwNext() {
         if (_aiwState.step === 1) {
@@ -9128,7 +9174,8 @@
         var result = {
             rpe: _aiwState.rpe,
             shoeId: _aiwState.shoeId,
-            type: _aiwState.type
+            type: _aiwState.type,
+            title: _aiwState.title
         };
         if (typeof _aiwResolve === 'function') { var r = _aiwResolve; _aiwResolve = null; r(result); }
         try { closeSheet('aiw-sheet'); } catch(_){}
@@ -9166,6 +9213,52 @@
         });
     }
     window.showAutoImportWizard = showAutoImportWizard;
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // [p425.157] Debug: __mrTestWizard() — lanza el wizard con activity fake
+    // Uso desde consola Safari (Mac → Develop → iPhone → MisterRunner):
+    //   __mrTestWizard()                    → easy run 10km hoy
+    //   __mrTestWizard('long')              → long run 28km con bloques
+    //   __mrTestWizard('series')            → series 14km
+    //   __mrTestWizard('long', { distKm:32, durationSec:11640 }) → override
+    // Para validar el wizard sin esperar a una auto-import real.
+    // ═══════════════════════════════════════════════════════════════════════
+    window.__mrTestWizard = async function(type, overrides) {
+        type = type || 'easy';
+        var today = new Date().toISOString().slice(0, 10);
+        var presets = {
+            easy:     { distKm: 10.2, durationSec: 3514, avgHr: 142, calories: 620, elevGain: 45 },
+            recovery: { distKm: 6.1,  durationSec: 2340, avgHr: 128, calories: 370, elevGain: 25 },
+            long:     { distKm: 28.3, durationSec: 9360, avgHr: 150, calories: 1720, elevGain: 180 },
+            series:   { distKm: 14.2, durationSec: 4080, avgHr: 164, calories: 980, elevGain: 60 },
+            tempo:    { distKm: 13.1, durationSec: 3660, avgHr: 170, calories: 900, elevGain: 55 },
+            race:     { distKm: 42.2, durationSec: 12420, avgHr: 161, calories: 2800, elevGain: 220 }
+        };
+        var base = presets[type] || presets.easy;
+        var fakeAct = Object.assign({
+            type: type,
+            dateStr: today,
+            name: 'TEST ' + type.toUpperCase() + ' (fake)',
+            shoeId: null
+        }, base, overrides || {});
+
+        // Intentar matchear con plan activo para probar la comparativa
+        var ctx = null;
+        try {
+            if (typeof window._getRpeContext === 'function') {
+                ctx = window._getRpeContext(fakeAct);
+            }
+        } catch(_){}
+        // Si no hay match real, inventar un target pace para que se vea la comparativa
+        if (!ctx || !ctx.planned_pace_target) {
+            ctx = ctx || { phase: 'build', session_type: type };
+            ctx.planned_pace_target = Math.round(fakeAct.durationSec / fakeAct.distKm) + 5; // +5s/km para comparativa visible
+        }
+        console.log('[MR][__mrTestWizard] launching wizard with:', fakeAct, ctx);
+        var res = await window.showAutoImportWizard(fakeAct, ctx);
+        console.log('[MR][__mrTestWizard] wizard returned:', res);
+        return res;
+    };
 
     // ═══════════════════════════════════════════════════════════════════════
     // [v4.0 GAP 4] _getRpeContext(act) — computa rpe_context para GAP 1 futuro
