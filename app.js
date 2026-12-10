@@ -9042,24 +9042,26 @@
         var outEl = document.getElementById('aiw-c3-outfit');
         if (outEl) {
             var state = (typeof outfitState === 'object' && outfitState) ? outfitState : null;
-            // [p425.160] Resolver shoeColor desde la zapa seleccionada con fallbacks
+            // [p425.162] FIX color zapas: _mapDbRowToShoe transforma color_hex → colorHex
+            // (camelCase), igual retired_at → retiredAt. Por eso sh.color_hex era siempre
+            // undefined y el fallback gris #4a5568 se aplicaba a todas. Ahora leer colorHex
+            // (que ya trae default '#1C1C1E' negro desde el mapper).
             var shoeColor = null;
             try {
                 if (typeof shoes !== 'undefined' && Array.isArray(shoes) && _aiwState.shoeId) {
                     var sh = shoes.find(function(x){ return String(x.id) === String(_aiwState.shoeId); });
                     if (sh) {
-                        // Preferir color_hex > custom_color > fallback gris medio para que SIEMPRE se vea algo
-                        shoeColor = sh.color_hex || sh.customColor || sh.color || '#4a5568';
+                        shoeColor = sh.colorHex || sh.color_hex || '#4a5568';
                     }
                 }
             } catch(e){ console.warn('[MR][aiw] shoeColor resolve:', e); }
             var fakeAct = { outfit: state, shoeColor: shoeColor };
             if (typeof buildOutfitFull === 'function') {
                 try {
-                    // [p425.161] Wrapper interno de tamaño FIJO para que el scale no descoloque.
-                    // buildOutfitFull devuelve div con height/width 100% → al poner scale se
-                    // descentra. Wrapper fijo 80x180px centrado en el hueco + scale 1.9 dentro.
-                    outEl.innerHTML = '<div style="width:80px;height:180px;transform:scale(1.9);transform-origin:center center;">' + buildOutfitFull(fakeAct) + '</div>';
+                    // [p425.162] FIX centrado: usar CSS zoom (afecta layout, respeta flex-center
+                    // del padre) en vez de transform:scale (no afecta layout, se descuadra).
+                    // Zoom funciona en Chrome/Safari/Edge (iOS incluido).
+                    outEl.innerHTML = '<div style="zoom:1.9;width:80px;height:120px;">' + buildOutfitFull(fakeAct) + '</div>';
                 } catch(e) {
                     console.warn('[MR][aiw] buildOutfitFull error:', e);
                     outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Error renderizando outfit</div>';
@@ -9111,7 +9113,8 @@
             var opts = '';
             try {
                 if (typeof shoes !== 'undefined' && Array.isArray(shoes)) {
-                    var activeShoes = shoes.filter(function(s){ return !s.retired_at; });
+                    // [p425.162] FIX: _mapDbRowToShoe transforma retired_at → retiredAt
+                    var activeShoes = shoes.filter(function(s){ return !s.retiredAt && !s.retired_at; });
                     if (activeShoes.length === 0) {
                         opts = '<option value="">— Sin zapas en rotación —</option>';
                     } else {
