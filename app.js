@@ -31487,7 +31487,16 @@
             ? RUNNING_TYPES : new Set(['easy','recovery','series','long','race','test']);
         const now = Date.now();
         const running = activities.filter(a => {
-            if (!_runTypes.has(String(a.type||'').toLowerCase())) return false;
+            // [p425.153] Filtro relajado: aceptar actividad si type esta en _runTypes
+            // O si la distKm cae en una raceband conocida (5K, 10K, HM, Marathon).
+            // Motivo: imports de Strava/COROS marcan maraton como 'run'/'activity' en vez
+            // de 'race', y el filtro estricto por type lo excluia -> Alvaro no veia su
+            // maraton Valencia reciente en el validador.
+            const _type = String(a.type||'').toLowerCase();
+            const _dist = typeof a.distKm === 'number' ? a.distKm : 0;
+            const _isRaceDist = (_dist >= 4.8 && _dist <= 5.2) || (_dist >= 9.8 && _dist <= 10.5)
+                || (_dist >= 20.5 && _dist <= 21.5) || (_dist >= 41.5 && _dist <= 42.5);
+            if (!_runTypes.has(_type) && !_isRaceDist) return false;
             const t = a.durationSec || a.duration || a.movingTime || 0;
             if (t <= 0) return false;
             if (!a.dateStr) return false;
@@ -31550,6 +31559,26 @@
             }
         } catch(_){}
 
+        // [p425.153] Prediccion de marcas del COROS (rs.predictor) - fuente FIABLE si el
+        // usuario tiene reloj conectado. Es la prediccion que el reloj calcula on-device
+        // a partir de intervalos reales recientes, mas precisa que VDOT teorico.
+        // Alvaro: "los que tienen coros tienen prediccion de marcas y ... eso aun podria
+        // ser mejor". Se consume igual que systemPred: si disponible, candidato primario.
+        let corosPred = null;
+        try {
+            const _rs = (typeof window._mrRaceStatusCached === 'function') ? window._mrRaceStatusCached() : null;
+            if (_rs && Array.isArray(_rs.predictor) && _rs.predictor.length) {
+                const _dKeyCoros = (typeof planDist !== 'undefined')
+                    ? (planDist === 'marathon_intermediate' || planDist === 'marathon_xl' ? 'marathon'
+                      : planDist === 'first_5k' ? '5k' : planDist)
+                    : 'marathon';
+                const _pred = _rs.predictor.find(function(p) { return p && p.dist === _dKeyCoros; });
+                if (_pred && typeof _pred.duration === 'number' && _pred.duration > 0) {
+                    corosPred = { secs: _pred.duration, dist: _dKeyCoros };
+                }
+            }
+        } catch(_){}
+
         // Identificar banda del target
         let targetBandName = null;
         if (Math.abs(targetKm - 42.195) < 1) targetBandName = 'Marathon';
@@ -31573,6 +31602,16 @@
                 label: 'Tu mejor ' + bandLabelES[b.bandName] + ' (' + secsToHMS(b.secs) + ', ' + _fmtAge(b.ageMs) + ')',
                 srcLbl: bandLabelES[b.bandName],
                 ageMs: b.ageMs,
+            };
+        } else if (corosPred) {
+            // [p425.153] COROS predictor tiene precedencia sobre systemPred: es una
+            // prediccion on-device basada en intervalos reales recientes del reloj.
+            primaryRef = {
+                kind: 'coros',
+                secs: corosPred.secs,
+                projectedSecs: corosPred.secs,
+                label: 'Predicción COROS para ' + bandLabelES[(corosPred.dist === '5k' ? '5K' : corosPred.dist === '10k' ? '10K' : corosPred.dist === 'half' ? 'HM' : 'Marathon')] + ' (basada en datos del reloj)',
+                ageMs: 0,
             };
         } else if (systemPred) {
             primaryRef = {
@@ -31624,6 +31663,10 @@
 
         // Referencias secundarias (siempre que aporten info distinta a la primaria)
         const _secondary = [];
+        // [p425.153] COROS predictor como secundaria si no fue la primaria
+        if (primaryRef.kind !== 'coros' && corosPred) {
+            _secondary.push('⌚ Predicción COROS: ' + secsToHMS(corosPred.secs));
+        }
         // Prediccion sistema si NO es la primaria
         if (primaryRef.kind !== 'system' && systemPred) {
             _secondary.push('📊 Predicción del sistema (VDOT ' + systemPred.vdot + '): ' + secsToHMS(systemPred.secs));
@@ -31689,8 +31732,8 @@
                 emoji = '⚠';
                 label = 'Ambicioso (marca antigua)';
                 message = primaryRef.label + ' sugiere ' + projFmt + '. Mejora del ' + pct + '% es alta pero la referencia es de ' + _fmtAge(primaryRef.ageMs) + ' — puede no reflejar tu fitness actual.';
-            } else if (primaryRef.kind === 'system') {
-                // La prediccion del sistema (VDOT) es fiable; mejora >6% sigue siendo dura
+            } else if (primaryRef.kind === 'system' || primaryRef.kind === 'coros') {
+                // La prediccion fiable (sistema VDOT o COROS reloj); mejora >6% sigue siendo dura
                 status = 'ambitious';
                 color = '#fbbf24';
                 emoji = '⚠';
@@ -34355,7 +34398,7 @@
                             dist: Math.round(_chispaTotalKm),
                             type: 'series',
                             pace: paces.marathon,
-                            desc: '✨ Descarga con chispa · ' + Math.round(_chispaTotalKm) + 'km · 2×1km @ MP rec 2\'',
+                            desc: 'Descarga con chispa · ' + Math.round(_chispaTotalKm) + 'km · 2×1km @ MP rec 2\'',
                             blocks: [
                                 { label:'Calentamiento', detail: _wuKm + 'km easy · ' + easyRange(paces) + '/km', color:'#60a5fa', km:_wuKm },
                                 { label:'Mini-bloque MP 2×1km',
@@ -34511,17 +34554,17 @@
                 dateStr: _preRaceDateStr,
                 dayName: DAY_NAMES[_preRaceDow],
                 type: 'series',
-                dist: 5,
+                dist: 6,
                 pace: paces.easy,
                 fc: _fcE,
                 blocks: [
-                    { label:'Rodaje easy', detail:`4km · ${easyRange(paces)}/km · activación suave`, color:'#60a5fa', km:4 },
+                    { label:'Rodaje easy', detail:`5km · ${easyRange(paces)}/km · activación suave`, color:'#60a5fa', km:5 },
                     { label:'Strides 4×100m',
                       detail: `~${fmtPace(_stridesPace)}/km · progresión neural · rec 90" andando · despierta las piernas sin fatiga`,
                       color:'#f87171', km:0.4 },
                     { label:'Vuelta', detail:'0.6km suave · cierre breve', color:'#60a5fa', km:0.6 }
                 ],
-                desc: `🔥 Activación pre-race · 4km easy + 4×100m strides`
+                desc: `🔥 Activación pre-race · 5km easy + 4×100m strides`
             });
         } catch(_) { /* best-effort: nunca romper la generacion por un fallo en pre-race */ }
 
@@ -38124,9 +38167,17 @@
                 // MUCHO mas correcto que el valor viejo desactualizado. Fallback a
                 // sess.durStr si no hay datos suficientes.
                 const _isLongTime = (sess.type === 'long' && (sess.durStr || (sess.dist && sess.pace)));
-                const _longDurStrLive = (_isLongTime && sess.dist && sess.pace && typeof fmtLongDur === 'function')
-                    ? fmtLongDur(sess.dist * sess.pace)
-                    : (sess.durStr || '');
+                // [p425.153 p154] FIX desync pill vs desc. El codigo antiguo calculaba
+                // tiempo como dist*pace (asumiendo que TODO el long se corria al pace
+                // asignado, tipicamente paces.marathon). Pero el long tiene WU easy + RM
+                // + rec + CD con paces mixtos, asi que dist*marathonPace daba un tiempo
+                // IRREAL (muy corto). Ejemplo Alvaro sem 1: pill 2h07 (28*4:33) vs desc
+                // 2h36 (real). sess.durStr del motor SIEMPRE es fiable (viene de
+                // _buildLongSession con suma de bloques reales). Priorizar sess.durStr.
+                const _longDurStrLive = sess.durStr
+                    || (_isLongTime && sess.dist && sess.pace && typeof fmtLongDur === 'function'
+                        ? fmtLongDur(sess.dist * sess.pace)
+                        : '');
                 // [v2.30.1-p425.135] En long runs mostrar tiempo Y km juntos en la pill.
                 // Antes: '2h12' + '' → pill solo con tiempo, no se veian los km.
                 // Ahora: '2h12 · 28' + 'KM' → coherente con el resto de pills,
