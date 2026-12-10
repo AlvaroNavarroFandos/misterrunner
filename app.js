@@ -31951,9 +31951,13 @@
 
             var _mpTotalKm  = _repCount * _repSize;
             var _mpTotalSec = _mpTotalKm * paces.marathon;
-            // Recuperacion entre bloques: 1 km easy explicito (p425.147)
+            // [p425.155] Rec entre bloques a MP+30"/km (filosofia pro Kipchoge/Bekele):
+            // mantener sistema aerobico alto sin cortar estimulo. Easy puro desactiva,
+            // la "flotante" a MP+30 conserva cadencia y FC. Alvaro: 'los profesionales
+            // lo hacen asi, no parar completamente en tiradas largas'.
             var _recKmPerBlock = 1;
-            var _recSecPerBlock = Math.round(_recKmPerBlock * paces.easy);
+            var _recPaceSec = paces.marathon + 30;
+            var _recSecPerBlock = Math.round(_recKmPerBlock * _recPaceSec);
             var _recTotalSec = _recSecPerBlock * _repCount;
             var _recTotalKm  = _recKmPerBlock * _repCount;
             // [p425.148 rect] Cooldown max 1 km easy (Alvaro: en long con RM no tiene sentido
@@ -31986,12 +31990,12 @@
                     { label:'Entrada fácil', detail:easyRange(paces) + '/km · activación y acumulación suave', color:P, km:_easyKm, durStr:_fmtBlockDur(_easySec) },
                     {
                         label: 'Bloque MP ' + _repCount + '×' + _repSize + 'km',
-                        detail: 'Ritmo Maratón · rec 1km easy entre bloques · específico de carrera',
+                        detail: 'Ritmo Maratón · rec 1km @ MP+30" entre bloques · estilo pro, no desactivar',
                         color: G, km: 0,
                         repeat: _repCount,
                         reps: [
                             { label: _repSize + 'km @ MP', detail: marathonRange(paces) + '/km · ritmo objetivo', color: G, km: _repSize, durStr: _fmtBlockDur(_repSize * paces.marathon), _rampMP: paces.marathon },
-                            { label: 'Recuperación 1km', detail: 'trote easy · bomba venosa', color: '#60a5fa', km: _recKmPerBlock, durSec: _recSecPerBlock }
+                            { label: 'Flotante 1km @ MP+30"', detail: fmtPace(_recPaceSec) + '/km · mantener sistema aeróbico activo (estilo pro)', color: '#60a5fa', km: _recKmPerBlock, durSec: _recSecPerBlock }
                         ]
                     },
                     { label:'Enfriamiento', detail:_cdKm + ' km easy · cierre breve', color:'#60a5fa', km:_cdKm, durStr:_fmtBlockDur(_cdSec) }
@@ -32049,8 +32053,10 @@
         }
         var _mpTotalKmP  = _repCountP * _repSizeP;
         var _mpTotalSecP = _mpTotalKmP * paces.marathon;
-        var _recSecPerBlockP = 180; // 3 min easy entre reps
-        var _recKmPerBlockP  = Math.max(0.3, Math.round((_recSecPerBlockP / paces.easy) * 10) / 10);
+        // [p425.155] Rec entre bloques a MP+30"/km (coherente con mpFinish) - filosofia pro
+        var _recKmPerBlockP = 1;
+        var _recPaceSecP = paces.marathon + 30;
+        var _recSecPerBlockP = Math.round(_recKmPerBlockP * _recPaceSecP);
         var _recTotalSecP = _recSecPerBlockP * _repCountP;
         var _recTotalKmP  = _recKmPerBlockP * _repCountP;
         var _cdKmP = 1;
@@ -32066,12 +32072,12 @@
                 { label:'Entrada fácil', detail:easyRange(paces) + '/km · base aerobica', color:P, km:_easyKmP, durStr:_fmtBlockDur(_easySecP) },
                 {
                     label: 'Bloque MP ' + _repCountP + '×' + _repSizeP + 'km',
-                    detail: 'Ritmo Maratón · rec 3\' easy · toque suave de calidad',
+                    detail: 'Ritmo Maratón · rec 1km @ MP+30" entre bloques · estilo pro, no desactivar',
                     color: G, km: 0,
                     repeat: _repCountP,
                     reps: [
                         { label: _repSizeP + 'km @ MP', detail: marathonRange(paces) + '/km', color: G, km: _repSizeP, durStr: _fmtBlockDur(_repSizeP * paces.marathon), _rampMP: paces.marathon },
-                        { label: "Recuperación 3'", detail: 'trote easy · ≈ ' + _recKmPerBlockP + ' km', color: '#60a5fa', km: _recKmPerBlockP, durSec: _recSecPerBlockP }
+                        { label: 'Flotante 1km @ MP+30"', detail: fmtPace(_recPaceSecP) + '/km · mantener sistema aeróbico activo (estilo pro)', color: '#60a5fa', km: _recKmPerBlockP, durSec: _recSecPerBlockP }
                     ]
                 },
                 { label:'Enfriamiento', detail:'1 km easy · relax final', color:'#60a5fa', km:_cdKmP, durStr:_fmtBlockDur(_cdSecP) }
