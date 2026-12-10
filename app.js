@@ -8887,6 +8887,286 @@
     window.showRpeQuickSheet = showRpeQuickSheet;
     window._rpeSheetSelect   = _rpeSheetSelect;
 
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // [p425.156] AUTO-IMPORT WIZARD — multi-card premium post auto-import
+    // ═══════════════════════════════════════════════════════════════════════
+    // showAutoImportWizard(activity, context) → Promise<{rpe, shoeId, type}|null>
+    // Devuelve null si el usuario cancela/cierra.
+    // 3 cards: 1) stats+tipo+comparativa, 2) RPE, 3) outfit+zapas.
+    //
+    // Compatibilidad: showRpeQuickSheet(context) sigue existiendo y usa el sheet
+    // simple antiguo (#rpe-sheet). Solo el caller auto-import llama a este wizard.
+    // ═══════════════════════════════════════════════════════════════════════
+    var _aiwResolve = null;
+    var _aiwState = { step: 1, activity: null, context: null, rpe: null, shoeId: null, type: null };
+
+    function _aiwShowStep(n) {
+        _aiwState.step = n;
+        document.querySelectorAll('#aiw-sheet .aiw-card').forEach(function(c) {
+            c.style.display = (String(c.getAttribute('data-aiw-step')) === String(n)) ? 'block' : 'none';
+        });
+        document.querySelectorAll('#aiw-sheet .aiw-dot').forEach(function(d) {
+            var dn = parseInt(d.getAttribute('data-dot'), 10);
+            d.style.background = (dn <= n) ? 'var(--gold)' : 'var(--border)';
+        });
+    }
+
+    function _aiwFmtSecs(s) {
+        s = Math.round(s || 0);
+        var h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60;
+        if (h > 0) return h + 'h' + String(m).padStart(2,'0');
+        return m + ':' + String(sec).padStart(2,'0');
+    }
+
+    function _aiwFmtPace(sp) {
+        if (!sp || sp <= 0) return '—';
+        var m = Math.floor(sp/60), s = Math.round(sp%60);
+        return m + "'" + String(s).padStart(2,'0') + '"';
+    }
+
+    function _aiwRenderCard1() {
+        var a = _aiwState.activity || {};
+        var ctx = _aiwState.context || {};
+        // Titulo + subtitle
+        var typeLabel = (typeof _RPE_SESSION_LABELS !== 'undefined' && _RPE_SESSION_LABELS[a.type]) ? _RPE_SESSION_LABELS[a.type] : (a.type || 'Actividad');
+        var dateStr = a.dateStr || '';
+        var titleEl = document.getElementById('aiw-c1-title');
+        if (titleEl) titleEl.textContent = '🏃 ' + typeLabel + (a.name ? ' · ' + a.name : '');
+        var subEl = document.getElementById('aiw-c1-subtitle');
+        if (subEl) subEl.textContent = dateStr;
+        // Selector tipo
+        var typeSelect = document.getElementById('aiw-c1-type');
+        if (typeSelect) {
+            _aiwState.type = a.type || 'easy';
+            typeSelect.value = _aiwState.type;
+        }
+        // Stats grid
+        var statsEl = document.getElementById('aiw-c1-stats');
+        if (statsEl) {
+            var pace = (a.distKm > 0 && a.durationSec > 0) ? (a.durationSec / a.distKm) : 0;
+            var stats = [
+                { l: 'Distancia', v: (a.distKm || 0).toFixed(2) + ' km' },
+                { l: 'Tiempo', v: _aiwFmtSecs(a.durationSec) },
+                { l: 'Pace', v: _aiwFmtPace(pace) + '/km' },
+                { l: 'FC media', v: a.avgHr ? Math.round(a.avgHr) + ' ppm' : '—' },
+                { l: 'Calorías', v: a.calories ? Math.round(a.calories) + ' kcal' : '—' },
+                { l: 'Desnivel', v: a.elevGain != null ? '+' + Math.round(a.elevGain) + ' m' : '—' }
+            ];
+            statsEl.innerHTML = stats.map(function(s) {
+                return '<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 8px;text-align:center;">'
+                     +   '<div style="font-size:9px;text-transform:uppercase;color:var(--tm);letter-spacing:.8px;font-weight:700;margin-bottom:4px;">' + s.l + '</div>'
+                     +   '<div style="font-size:14px;font-weight:800;color:var(--tw);font-variant-numeric:tabular-nums;">' + s.v + '</div>'
+                     + '</div>';
+            }).join('');
+        }
+        _aiwRenderCompare();
+    }
+
+    function _aiwRenderCompare() {
+        var cmpEl = document.getElementById('aiw-c1-compare');
+        if (!cmpEl) return;
+        var ctx = _aiwState.context || {};
+        var a = _aiwState.activity || {};
+        if (!ctx || !ctx.planned_pace_target) {
+            cmpEl.innerHTML = '<div style="background:rgba(148,163,184,.1);border:1px dashed var(--border);border-radius:10px;padding:10px;font-size:12px;color:var(--tm);text-align:center;">Sin match con el plan</div>';
+            return;
+        }
+        var realPace = (a.distKm > 0 && a.durationSec > 0) ? (a.durationSec / a.distKm) : 0;
+        var plannedPace = ctx.planned_pace_target || 0;
+        var deltaS = Math.round(realPace - plannedPace);
+        var deltaTxt = deltaS === 0 ? '0' : (deltaS > 0 ? '+' + deltaS + '"' : deltaS + '"');
+        var deltaColor = Math.abs(deltaS) <= 10 ? '#22c55e' : (Math.abs(deltaS) <= 25 ? '#fbbf24' : '#ef4444');
+        var phaseLbl = (typeof _RPE_PHASE_LABELS !== 'undefined' && ctx.phase && _RPE_PHASE_LABELS[ctx.phase]) ? _RPE_PHASE_LABELS[ctx.phase] : (ctx.phase || '');
+        cmpEl.innerHTML = '<div style="background:rgba(201,168,76,.08);border:1.5px solid rgba(201,168,76,.3);border-radius:12px;padding:12px;">'
+            +   '<div style="font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);font-weight:800;margin-bottom:8px;">📊 vs Plan ' + phaseLbl + '</div>'
+            +   '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font-size:13px;">'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:var(--tm);">Plan</div><div style="font-weight:800;font-variant-numeric:tabular-nums;">' + _aiwFmtPace(plannedPace) + '/km</div></div>'
+            +     '<div style="font-weight:900;color:' + deltaColor + ';font-variant-numeric:tabular-nums;font-size:14px;">' + deltaTxt + '/km</div>'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:var(--tm);">Real</div><div style="font-weight:800;font-variant-numeric:tabular-nums;">' + _aiwFmtPace(realPace) + '/km</div></div>'
+            +   '</div>'
+            + '</div>';
+    }
+
+    function _aiwOnTypeChange() {
+        var typeSelect = document.getElementById('aiw-c1-type');
+        if (typeSelect) _aiwState.type = typeSelect.value;
+        // Re-match con plan si cambia el tipo
+        try {
+            if (typeof window._getRpeContext === 'function' && _aiwState.activity) {
+                var refreshedAct = Object.assign({}, _aiwState.activity, { type: _aiwState.type });
+                _aiwState.context = window._getRpeContext(refreshedAct);
+                _aiwRenderCompare();
+            }
+        } catch(_){}
+    }
+    window._aiwOnTypeChange = _aiwOnTypeChange;
+
+    function _aiwRenderCard2() {
+        var grid = document.getElementById('aiw-c2-grid');
+        if (!grid || grid.dataset.aiwRendered === '1') return;
+        var html = '';
+        for (var i = 1; i <= 10; i++) {
+            var rd = (typeof rpeData === 'function') ? rpeData(i) : null;
+            var col = rd ? rd.color : '#888';
+            var lbl = rd ? rd.label : '';
+            html += '<button class="rpe-sheet-btn" style="--rpe-color:' + col + ';" onclick="_aiwSelectRpe(' + i + ')">'
+                +   '<span class="rpe-num" style="color:' + col + ';">' + i + '</span>'
+                +   '<span class="rpe-lbl">' + lbl + '</span>'
+                + '</button>';
+        }
+        grid.innerHTML = html;
+        grid.dataset.aiwRendered = '1';
+    }
+
+    function _aiwSelectRpe(n) {
+        try { if (navigator.vibrate) navigator.vibrate(15); } catch(_){}
+        _aiwState.rpe = n;
+        // Marcar visualmente el seleccionado
+        document.querySelectorAll('#aiw-c2-grid .rpe-sheet-btn').forEach(function(b, idx) {
+            b.style.transform = (idx + 1 === n) ? 'scale(1.08)' : 'scale(1)';
+            b.style.boxShadow = (idx + 1 === n) ? '0 0 0 3px var(--gold)' : '';
+        });
+        var btn = document.getElementById('aiw-c2-next');
+        if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+    }
+    window._aiwSelectRpe = _aiwSelectRpe;
+
+    function _aiwRenderCard3() {
+        // Outfit preview via SVG del outfit actual (lectura)
+        var outEl = document.getElementById('aiw-c3-outfit');
+        if (outEl) {
+            var state = (typeof outfitState === 'object' && outfitState) ? outfitState : null;
+            if (state) {
+                var shirtCol1 = state.shirtColor1 || '#0057FF';
+                var shortsCol = state.shortsColor || '#1C1C1E';
+                var socksCol  = state.socksColor || '#F5F5F5';
+                var sleeve    = state.shirtSleeve || 'short';
+                var bottoms   = state.bottomsType || 'short';
+                var socks     = state.sockType || 'long';
+                // SVG simple con 4 iconos en fila: camiseta · pantalón · calcetines · zapatillas
+                var html = '<div style="display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;">';
+                // Camiseta
+                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + shirtCol1 + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">👕</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (sleeve === 'long' ? 'Manga larga' : 'Manga corta') + '</div></div>';
+                // Pantalon/mallas
+                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + shortsCol + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">' + (bottoms === 'long' ? '👖' : '🩳') + '</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (bottoms === 'long' ? 'Mallas' : 'Pantalón corto') + '</div></div>';
+                // Calcetines
+                html += '<div style="text-align:center;"><div style="width:48px;height:48px;background:' + socksCol + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#000;font-size:10px;font-weight:700;border:1px solid var(--border);">🧦</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">' + (socks === 'long' ? 'Calc. largos' : 'Calc. cortos') + '</div></div>';
+                // Zapatillas (se renderizan según la selección actual)
+                var currentShoe = _aiwState.shoeId;
+                var shoeColor = '#C9A84C';
+                try {
+                    if (typeof shoes !== 'undefined' && Array.isArray(shoes) && currentShoe) {
+                        var sh = shoes.find(function(x){ return String(x.id) === String(currentShoe); });
+                        if (sh && sh.color_hex) shoeColor = sh.color_hex;
+                    }
+                } catch(_){}
+                html += '<div style="text-align:center;" id="aiw-shoe-icon-wrap"><div id="aiw-shoe-icon" style="width:48px;height:48px;background:' + shoeColor + ';border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:700;">👟</div><div style="font-size:9px;color:var(--tm);margin-top:4px;">Zapas</div></div>';
+                html += '</div>';
+                outEl.innerHTML = html;
+            } else {
+                outEl.innerHTML = '<div style="color:var(--tm);font-size:12px;">Sin outfit configurado</div>';
+            }
+        }
+        // Dropdown zapatillas de rotacion personal
+        var shoeSelect = document.getElementById('aiw-c3-shoe');
+        if (shoeSelect) {
+            var opts = '';
+            try {
+                if (typeof shoes !== 'undefined' && Array.isArray(shoes)) {
+                    var activeShoes = shoes.filter(function(s){ return !s.retired_at; });
+                    if (activeShoes.length === 0) {
+                        opts = '<option value="">— Sin zapas en rotación —</option>';
+                    } else {
+                        opts = '<option value="">— Sin seleccionar —</option>';
+                        activeShoes.forEach(function(s) {
+                            var km = s.km != null ? Math.round(s.km) + ' km' : '0 km';
+                            var selected = (_aiwState.shoeId && String(_aiwState.shoeId) === String(s.id)) ? ' selected' : '';
+                            opts += '<option value="' + s.id + '"' + selected + '>' + (s.name || 'Sin nombre') + ' · ' + km + '</option>';
+                        });
+                    }
+                } else {
+                    opts = '<option value="">— Zapas no disponibles —</option>';
+                }
+            } catch(_) {
+                opts = '<option value="">— Error cargando zapas —</option>';
+            }
+            shoeSelect.innerHTML = opts;
+            shoeSelect.onchange = function() {
+                _aiwState.shoeId = this.value || null;
+                _aiwRenderCard3(); // repintar outfit para actualizar color zapas
+            };
+        }
+    }
+
+    function _aiwNext() {
+        if (_aiwState.step === 1) {
+            _aiwShowStep(2);
+            _aiwRenderCard2();
+        } else if (_aiwState.step === 2) {
+            _aiwShowStep(3);
+            _aiwRenderCard3();
+        }
+    }
+    window._aiwNext = _aiwNext;
+
+    function _aiwBack() {
+        if (_aiwState.step > 1) {
+            _aiwShowStep(_aiwState.step - 1);
+        }
+    }
+    window._aiwBack = _aiwBack;
+
+    function _aiwCancel() {
+        if (typeof _aiwResolve === 'function') { var r = _aiwResolve; _aiwResolve = null; r(null); }
+        try { closeSheet('aiw-sheet'); } catch(_){}
+    }
+    window._aiwCancel = _aiwCancel;
+
+    function _aiwSave() {
+        try { if (navigator.vibrate) navigator.vibrate(30); } catch(_){}
+        var result = {
+            rpe: _aiwState.rpe,
+            shoeId: _aiwState.shoeId,
+            type: _aiwState.type
+        };
+        if (typeof _aiwResolve === 'function') { var r = _aiwResolve; _aiwResolve = null; r(result); }
+        try { closeSheet('aiw-sheet'); } catch(_){}
+    }
+    window._aiwSave = _aiwSave;
+
+    function showAutoImportWizard(activity, context) {
+        // Cancelar resolver previo
+        if (typeof _aiwResolve === 'function') {
+            try { _aiwResolve(null); } catch(_){}
+            _aiwResolve = null;
+        }
+        // Reset state
+        _aiwState = {
+            step: 1,
+            activity: activity || {},
+            context: context || null,
+            rpe: null,
+            shoeId: (activity && activity.shoeId) ? activity.shoeId : null,
+            type: (activity && activity.type) ? activity.type : 'easy'
+        };
+        // Render card 1
+        try { _aiwRenderCard1(); } catch(e) { console.warn('[MR][aiw] renderCard1:', e); }
+        _aiwShowStep(1);
+        // Reset flag card 2 render (para que se repinte limpio)
+        var grid = document.getElementById('aiw-c2-grid');
+        if (grid) grid.dataset.aiwRendered = '';
+        return new Promise(function(resolve) {
+            _aiwResolve = resolve;
+            try { openSheet('aiw-sheet'); } catch(e) {
+                console.warn('[MR][aiw] openSheet:', e);
+                _aiwResolve = null;
+                resolve(null);
+            }
+        });
+    }
+    window.showAutoImportWizard = showAutoImportWizard;
+
     // ═══════════════════════════════════════════════════════════════════════
     // [v4.0 GAP 4] _getRpeContext(act) — computa rpe_context para GAP 1 futuro
     // Retorna { phase, session_type, planned_pace_target, actual_pace } o null.
@@ -18962,7 +19242,35 @@
             // está seteado → _saveRpeToActivity puede hacer UPDATE limpio.
             try {
                 if ((act.rpe == null || act.rpe === '')
+                    && typeof window.showAutoImportWizard === 'function') {
+                    // [p425.156] Wizard premium multi-card: stats+tipo+comparativa → RPE → outfit+zapas
+                    var _aiwCtx = null;
+                    try {
+                        _aiwCtx = (typeof window._getRpeContext === 'function')
+                            ? window._getRpeContext(act) : null;
+                    } catch(_){}
+                    var _aiwRes = await window.showAutoImportWizard(act, _aiwCtx || {});
+                    if (_aiwRes && _aiwRes.rpe != null && typeof window._saveRpeToActivity === 'function') {
+                        await window._saveRpeToActivity(act, _aiwRes.rpe, _aiwCtx);
+                        // Si cambio el tipo o la zapatilla, actualizar
+                        try {
+                            if (_aiwRes.type && _aiwRes.type !== act.type) {
+                                act.type = _aiwRes.type;
+                                if (act._dbActivityId && window._sbClient) {
+                                    await window._sbClient.from('activities').update({ workout_type: _aiwRes.type }).eq('id', act._dbActivityId);
+                                }
+                            }
+                            if (_aiwRes.shoeId && _aiwRes.shoeId !== act.shoeId) {
+                                act.shoeId = _aiwRes.shoeId;
+                                if (act._dbActivityId && window._sbClient) {
+                                    await window._sbClient.from('activities').update({ shoe_id: _aiwRes.shoeId }).eq('id', act._dbActivityId);
+                                }
+                            }
+                        } catch(ee) { console.warn('[MR][aiw] update type/shoe:', ee); }
+                    }
+                } else if ((act.rpe == null || act.rpe === '')
                     && typeof window.showRpeQuickSheet === 'function') {
+                    // Fallback al sheet simple si el wizard no está cargado
                     var _rpeCtx = null;
                     try {
                         _rpeCtx = (typeof window._getRpeContext === 'function')
@@ -18974,7 +19282,7 @@
                     }
                 }
             } catch(e) {
-                console.warn('[MR][GAP4] RPE post-save (no bloqueante):', e);
+                console.warn('[MR][aiw] post-save (no bloqueante):', e);
             }
         })();
         // [Import → abrir entreno · v2.30.1-p136]
