@@ -9092,6 +9092,12 @@
                     btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
                 }
             });
+            // [p425.159] Pintar swatches de color de cada parte
+            if (typeof _aiwRenderColorSwatches === 'function') {
+                if (typeof SHIRT_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-shirt-color-swatches', state2.shirtColor1 || '#0057FF', SHIRT_COLORS, '_aiwSetShirtColor');
+                if (typeof SHORTS_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-shorts-color-swatches', state2.shortsColor || '#1C1C1E', SHORTS_COLORS, '_aiwSetShortsColor');
+                if (typeof SOCKS_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-socks-color-swatches', state2.socksColor || '#F5F5F5', SOCKS_COLORS, '_aiwSetSocksColor');
+            }
         } catch(_){}
         // Dropdown zapas rotacion personal
         var shoeSelect = document.getElementById('aiw-c3-shoe');
@@ -9144,6 +9150,37 @@
         _aiwRenderCard3();
     }
     window._aiwOnShoeChange = _aiwOnShoeChange;
+
+    // [p425.159] Color setters para camiseta/pantalón/calcetines
+    function _aiwSetShirtColor(hex) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.shirtColor1 = hex; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetShirtColor = _aiwSetShirtColor;
+
+    function _aiwSetShortsColor(hex) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.shortsColor = hex; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetShortsColor = _aiwSetShortsColor;
+
+    function _aiwSetSocksColor(hex) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.socksColor = hex; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetSocksColor = _aiwSetSocksColor;
+
+    // [p425.159] Helper para renderizar swatches de color
+    function _aiwRenderColorSwatches(containerId, selectedHex, palette, setterName) {
+        var c = document.getElementById(containerId);
+        if (!c || !Array.isArray(palette)) return;
+        c.innerHTML = palette.map(function(col) {
+            var active = col.hex === selectedHex;
+            var ring = active ? 'box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--gold);transform:scale(1.18);' : '';
+            return '<button type="button" onclick="' + setterName + '(\'' + col.hex + '\')" title="' + col.name + '" '
+                + 'style="width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.28);background:' + col.hex + ';cursor:pointer;padding:0;transition:transform .15s;' + ring + '"></button>';
+        }).join('');
+    }
 
     function _aiwNext() {
         if (_aiwState.step === 1) {
