@@ -9105,7 +9105,34 @@
                 if (typeof SHIRT_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-shirt-color-swatches', state2.shirtColor1 || '#0057FF', SHIRT_COLORS, '_aiwSetShirtColor');
                 if (typeof SHORTS_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-shorts-color-swatches', state2.shortsColor || '#1C1C1E', SHORTS_COLORS, '_aiwSetShortsColor');
                 if (typeof SOCKS_COLORS !== 'undefined') _aiwRenderColorSwatches('aiw-socks-color-swatches', state2.socksColor || '#F5F5F5', SOCKS_COLORS, '_aiwSetSocksColor');
+                // [p425.163] Color 2 solo visible si el estilo NO es plain (rayas usan 2 colores)
+                var color2Wrap = document.getElementById('aiw-shirt-color2-wrap');
+                var isStriped = state2.shirtStyle && state2.shirtStyle !== 'plain';
+                if (color2Wrap) color2Wrap.style.display = isStriped ? '' : 'none';
+                if (isStriped && typeof SHIRT_COLORS !== 'undefined') {
+                    _aiwRenderColorSwatches('aiw-shirt-color2-swatches', state2.shirtColor2 || '#F5F5F5', SHIRT_COLORS, '_aiwSetShirtColor2');
+                }
             }
+            // [p425.163] Highlighting del estilo camiseta (5 opciones)
+            ['plain','vstripes','vstripes-thin','hstripes','hstripes-thin'].forEach(function(v) {
+                var btn = document.querySelector('[data-aiw-style="' + v + '"]');
+                if (btn) {
+                    var active = (state2.shirtStyle || 'plain') === v;
+                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
+                    btn.style.color = active ? '#fff' : 'var(--ts)';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                }
+            });
+            // [p425.163] Highlighting del chaleco (4 opciones)
+            ['none','black','gray','cream'].forEach(function(v) {
+                var btn = document.querySelector('[data-aiw-vest="' + v + '"]');
+                if (btn) {
+                    var active = (state2.vest || 'none') === v;
+                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
+                    btn.style.color = active ? '#fff' : 'var(--ts)';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                }
+            });
         } catch(_){}
         // Dropdown zapas rotacion personal
         var shoeSelect = document.getElementById('aiw-c3-shoe');
@@ -9166,6 +9193,25 @@
         _aiwRenderCard3();
     }
     window._aiwSetShirtColor = _aiwSetShirtColor;
+
+    // [p425.163] Color 2 (color de la raya), estilo camiseta, chaleco
+    function _aiwSetShirtColor2(hex) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.shirtColor2 = hex; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetShirtColor2 = _aiwSetShirtColor2;
+
+    function _aiwSetShirtStyle(v) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.shirtStyle = v; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetShirtStyle = _aiwSetShirtStyle;
+
+    function _aiwSetVest(v) {
+        try { if (typeof outfitState === 'object' && outfitState) { outfitState.vest = v; } } catch(_){}
+        _aiwRenderCard3();
+    }
+    window._aiwSetVest = _aiwSetVest;
 
     function _aiwSetShortsColor(hex) {
         try { if (typeof outfitState === 'object' && outfitState) { outfitState.shortsColor = hex; } } catch(_){}
@@ -15496,14 +15542,30 @@
         `;
         const p = (sl === 'long') ? pLong : pShort;
         let fillDef = '', fillAttr = c1;
+        // [p425.163] Soporte para 5 variantes de estilo: plain / vstripes (ancha, 3 rayas)
+        // / vstripes-thin (fina, muchas rayas) / hstripes (ancha) / hstripes-thin (fina)
         if (pattern === 'vstripes') {
-            fillDef = `<pattern id="${id}p" x="0" y="0" width="14" height="110" patternUnits="userSpaceOnUse">
-              <rect width="7" height="110" fill="${c1}"/><rect x="7" width="7" height="110" fill="${c2}"/>
+            // Rayas verticales ANCHAS (~3 rayas visibles)
+            fillDef = `<pattern id="${id}p" x="0" y="0" width="34" height="110" patternUnits="userSpaceOnUse">
+              <rect width="17" height="110" fill="${c1}"/><rect x="17" width="17" height="110" fill="${c2}"/>
+            </pattern>`;
+            fillAttr = `url(#${id}p)`;
+        } else if (pattern === 'vstripes-thin') {
+            // Rayas verticales FINAS (muchas rayas)
+            fillDef = `<pattern id="${id}p" x="0" y="0" width="10" height="110" patternUnits="userSpaceOnUse">
+              <rect width="5" height="110" fill="${c1}"/><rect x="5" width="5" height="110" fill="${c2}"/>
             </pattern>`;
             fillAttr = `url(#${id}p)`;
         } else if (pattern === 'hstripes') {
-            fillDef = `<pattern id="${id}p" x="0" y="0" width="110" height="14" patternUnits="userSpaceOnUse">
-              <rect width="110" height="7" fill="${c1}"/><rect y="7" width="110" height="7" fill="${c2}"/>
+            // Rayas horizontales ANCHAS
+            fillDef = `<pattern id="${id}p" x="0" y="0" width="110" height="34" patternUnits="userSpaceOnUse">
+              <rect width="110" height="17" fill="${c1}"/><rect y="17" width="110" height="17" fill="${c2}"/>
+            </pattern>`;
+            fillAttr = `url(#${id}p)`;
+        } else if (pattern === 'hstripes-thin') {
+            // Rayas horizontales FINAS
+            fillDef = `<pattern id="${id}p" x="0" y="0" width="110" height="10" patternUnits="userSpaceOnUse">
+              <rect width="110" height="5" fill="${c1}"/><rect y="5" width="110" height="5" fill="${c2}"/>
             </pattern>`;
             fillAttr = `url(#${id}p)`;
         }
