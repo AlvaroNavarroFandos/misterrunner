@@ -32851,30 +32851,71 @@
             ][cyc];
         }
                 function hmBuildQuality(wn) {
-            const cyc = wn % 4;
+            // [p425.154] Ampliado de 4 a 7 variantes. cyc 0-3 originales; cyc 4-6 nuevas.
+            const cyc = wn % 7;
             // HM race pace = marathon pace * 0.94 approx
             const hmPace = Math.round(paces.marathon * 0.94);
             return [
+                // cyc 0 · Threshold 2×3km
                 { type:'series', dist:13, pace:paces.threshold, fc:fcT,
                   blocks:[WU,{label:'Tempo 2×3km',detail:`${thresholdRange(paces)}/km · rec 2' · umbral alto`,color:'#f87171',km:9},CD],
                   desc:`Tempo 2×3km a ${fmtPace(paces.threshold)}/km` },
+                // cyc 1 · VO2max 5×1000m
                 { type:'series', dist:12, pace:paces.interval, fc:fcT,
                   blocks:[WU,{label:'Series 5×1000m',detail:`${intervalRange(paces)}/km · rec 2' · VO2max`,color:'#f87171',km:8},CD],
                   desc:`Series 5×1000m a ${fmtPace(paces.interval)}/km · rec 2'` },
+                // cyc 2 · HM pace 3×4km
                 { type:'series', dist:14, pace:hmPace, fc:fcT,
                   blocks:[WU,{label:'HM pace 3×4km',detail:`${fmtPace(hmPace)}/km · ritmo objetivo media maratón`,color:'#a78bfa',km:10,_rampMP:hmPace},CD],
                   desc:`Ritmo media 3×4km a ${fmtPace(hmPace)}/km` },
+                // cyc 3 · Pirámide umbral
                 { type:'series', dist:12, pace:paces.threshold, fc:fcT,
                   blocks:[WU,{label:'Tempo pirámide 1-2-3-2km',detail:`${thresholdRange(paces)}/km · rec 60" entre`,color:'#f87171',km:8},CD],
                   desc:`Tempo pirámide 1-2-3-2km a ${fmtPace(paces.threshold)}/km` },
+                // cyc 4 · [p425.154] Cutdown 3×1.5km · HM → Umbral · rec 90"
+                { type:'series', dist:12, pace:paces.threshold, fc:fcT,
+                  blocks:[WU,
+                    {label:'Cutdown 3×1.5km',
+                     detail:`Rep1 ${fmtPace(hmPace)}/km → Rep2 ${fmtPace(Math.round((hmPace+paces.threshold)/2))}/km → Rep3 ${fmtPace(paces.threshold)}/km · rec 90"`,
+                     color:'#f87171', km:0,
+                     repeat:3,
+                     reps:[
+                       {label:'1.5km descendente', detail:'Cada rep ~5-10"/km más rápida', color:'#f87171', km:1.5},
+                       {label:`Recuperación 90"`, detail:'trote easy · ≈ 300m', color:'#60a5fa', km:0.3}
+                     ]},
+                    CD],
+                  desc:`Cutdown 3×1.5km · HM → umbral · rec 90"` },
+                // cyc 5 · [p425.154] Mixed pace 3×(1.5km HM + 1km umbral) rec 2'
+                { type:'series', dist:13, pace:hmPace, fc:fcT,
+                  blocks:[WU,
+                    {label:'Mixed pace 3×(1.5km HM + 1km umbral)',
+                     detail:`Alternar ritmos sin pausa en el medio · rec 2' tras cada bloque`,
+                     color:'#f87171', km:0,
+                     repeat:3,
+                     reps:[
+                       {label:'1.5km @ HM', detail:`${fmtPace(hmPace)}/km · ritmo objetivo`, color:'#a78bfa', km:1.5, _rampMP:hmPace},
+                       {label:'1km @ Umbral', detail:`${thresholdRange(paces)}/km · cambio de marcha`, color:'#f87171', km:1},
+                       {label:`Recuperación 2'`, detail:'trote easy · ≈ 400m', color:'#60a5fa', km:0.4}
+                     ]},
+                    CD],
+                  desc:`Mixed pace 3×(1.5km HM + 1km umbral) · rec 2'` },
+                // cyc 6 · [p425.154] Descending ladder 1600-1200-800-400 a VO2 · rec 90"
+                { type:'series', dist:12, pace:paces.interval, fc:fcT,
+                  blocks:[WU,
+                    {label:'Descending ladder 1600-1200-800-400m',
+                     detail:`${intervalRange(paces)}/km · rec 90" · progresión descendente VO2max`,
+                     color:'#ef4444', km:4},
+                    CD],
+                  desc:`Ladder 1600-1200-800-400 a ${fmtPace(paces.interval)}/km` },
             ][cyc];
         }
         function hmPeakQuality(wn) {
+            // [p425.154] Ampliado de 3 a 6 variantes. cyc 0-2 originales; cyc 3-5 nuevas.
             const hmPace = Math.round(paces.marathon * 0.94);
-            const cyc = wn % 3;
+            const cyc = wn % 6;
             return [
+                // cyc 0 · HM pace 2×5km simulación
                 { type:'series', dist:16, pace:hmPace, fc:fcT,
-                  // [v5.2 GAP 6] Sesión anidada: 2 repeticiones de [5km HM + 1km trote]
                   blocks:[WU,
                     {label:'HM pace 2×5km',
                      detail:'Simulación media maratón',
@@ -32886,8 +32927,8 @@
                      ]},
                     CD],
                   desc:`Simulación HM 2×5km a ${fmtPace(hmPace)}/km` },
+                // cyc 1 · Threshold 3×3km
                 { type:'series', dist:14, pace:paces.threshold, fc:fcT,
-                  // [v5.2 GAP 6] Sesión anidada: 3 repeticiones de [3km Umbral + rec 2']
                   blocks:[WU,
                     {label:'Threshold 3×3km',
                      detail:'Pico de umbral',
@@ -32899,10 +32940,36 @@
                      ]},
                     CD],
                   desc:`Threshold 3×3km a ${fmtPace(paces.threshold)}/km` },
+                // cyc 2 · Simulación HM 8km
                 { type:'series', dist:13, pace:hmPace, fc:fcT,
                   blocks:[{label:'Entrada',detail:`3km · ${easyRange(paces)}/km`,color:'#60a5fa',km:3},
                           {label:'Simulación HM 8km',detail:`${fmtPace(hmPace)}/km · ritmo objetivo real`,color:'#a78bfa',km:8,_rampMP:hmPace},CD],
                   desc:`Simulación 8km a ${fmtPace(hmPace)}/km (HM race-pace)` },
+                // cyc 3 · [p425.154] Pirámide VO2 400-800-1200-800-400 rec 90"
+                { type:'series', dist:12, pace:paces.interval, fc:fcT,
+                  blocks:[WU,
+                    {label:'Pirámide VO2 400-800-1200-800-400',
+                     detail:`${intervalRange(paces)}/km · rec 90" entre cada · pico VO2max`,
+                     color:'#ef4444', km:3.6},
+                    CD],
+                  desc:`Pirámide VO2 ascendente/descendente a ${fmtPace(paces.interval)}/km` },
+                // cyc 4 · [p425.154] Lactate test 3km Umbral + 3km HM + 3km Umbral
+                { type:'series', dist:15, pace:hmPace, fc:fcT,
+                  blocks:[
+                    {label:'Calentamiento',detail:`3km · ${easyRange(paces)}/km`,color:'#60a5fa',km:3},
+                    {label:'3km @ Umbral',detail:`${thresholdRange(paces)}/km · entrada controlada`,color:'#f87171',km:3},
+                    {label:'3km @ HM',detail:`${fmtPace(hmPace)}/km · test central · ritmo objetivo`,color:'#a78bfa',km:3,_rampMP:hmPace},
+                    {label:'3km @ Umbral',detail:`${thresholdRange(paces)}/km · salida bajo fatiga`,color:'#f87171',km:3},
+                    {label:'Vuelta',detail:`3km · ${easyRange(paces)}/km`,color:'#60a5fa',km:3}],
+                  desc:`Lactate test 3k Umbral + 3k HM + 3k Umbral` },
+                // cyc 5 · [p425.154] HM con surges — 8km @ HM con aceleración 30" cada 2km
+                { type:'series', dist:14, pace:hmPace, fc:fcT,
+                  blocks:[WU,
+                    {label:'HM 8km con surges',
+                     detail:`${fmtPace(hmPace)}/km base · cada 2km surge 30" a ${fmtPace(Math.round(hmPace*0.95))}/km · táctico`,
+                     color:'#a78bfa', km:8, _rampMP:hmPace},
+                    CD],
+                  desc:`HM 8km con surges · táctico · ${fmtPace(hmPace)}/km` },
             ][cyc];
         }
 
