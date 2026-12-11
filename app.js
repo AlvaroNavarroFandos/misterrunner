@@ -33459,45 +33459,97 @@
         }
         sess.blocks = out;
         out.forEach(_mrPaintStrides);
-        // [p425.174] FIX desync título-vs-bloques en LONG: _mrStructBlock
+        // [p425.174/175] FIX desync título-vs-bloques en LONG: _mrStructBlock
         // puede autogenerar recuperaciones (ej. "rec 90s" ≈ 0.26km) dentro de
         // reps cuando el label coincide con N×Qkm. Esos km extra NO se
-        // contaban en sess.dist calculado antes del estructurado, así que el
-        // título decía "15km" pero bloques sumaban ~18km. Fix: recalcular
-        // sess.dist = suma real de bloques (propios + reps × repeat) y
-        // reescribir el primer "Xkm" del desc. Sólo long (no series/tempo —
-        // su "distancia" tradicional se refiere a los km de trabajo, no al
-        // total). Tolerancia 0.5km para no tocar redondeos nimios.
+        // contaban en sess.dist calculado antes del estructurado. Fix:
+        // recalcular sess.dist = suma real de bloques (propios + reps × repeat)
+        // y sess.durStr/longSec = suma real de duraciones, reescribiendo
+        // ambos en el desc. Sólo long. Tolerancia 1km / 60s.
         if (sess.type === 'long') {
             try {
                 var totalKm = 0;
+                var totalSec = 0;
                 for (var k = 0; k < out.length; k++) {
                     var b = out[k];
                     if (!b) continue;
                     if (Array.isArray(b.reps) && b.reps.length) {
                         var repeat = b.repeat || 1;
-                        var repSum = 0;
+                        var repKmSum = 0;
+                        var repSecSum = 0;
                         for (var r = 0; r < b.reps.length; r++) {
-                            repSum += (b.reps[r].km || 0);
+                            repKmSum += (b.reps[r].km || 0);
+                            repSecSum += _mrBlockSecs(b.reps[r], paces);
                         }
-                        totalKm += repeat * repSum;
+                        totalKm += repeat * repKmSum;
+                        totalSec += repeat * repSecSum;
                         if (b.km) totalKm += b.km;
+                        // Tiempo propio del bloque contenedor (si lo hay, raro)
+                        var ownSec = (b.durSec != null) ? b.durSec : 0;
+                        if (ownSec) totalSec += ownSec;
                     } else {
                         totalKm += (b.km || 0);
+                        totalSec += _mrBlockSecs(b, paces);
                     }
                 }
                 var newDistRounded = Math.round(totalKm);
+                var changed = false;
                 if (newDistRounded > 0 && Math.abs(newDistRounded - (sess.dist || 0)) >= 1) {
                     var oldDist = sess.dist;
                     sess.dist = newDistRounded;
                     if (sess.desc && typeof sess.desc === 'string') {
                         sess.desc = sess.desc.replace(/(\d+)\s*km/, newDistRounded + 'km');
                     }
-                    console.log('[MR][long-sync] sess.dist ' + oldDist + ' → ' + newDistRounded + ' km (suma real bloques)');
+                    console.log('[MR][long-sync] dist ' + oldDist + ' → ' + newDistRounded + ' km');
+                    changed = true;
+                }
+                // [p425.175] También sincronizar tiempo (durStr/longSec) + desc
+                var oldSec = sess.longSec || 0;
+                if (totalSec > 0 && Math.abs(totalSec - oldSec) >= 60 && typeof fmtLongDur === 'function') {
+                    sess.longSec = totalSec;
+                    var newDurStr = fmtLongDur(totalSec);
+                    if (sess.desc && typeof sess.desc === 'string' && sess.durStr) {
+                        // Reemplazar el durStr viejo en desc (ej "2h03" → "2h15")
+                        try {
+                            var oldDurEscaped = String(sess.durStr).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            sess.desc = sess.desc.replace(new RegExp(oldDurEscaped), newDurStr);
+                        } catch(_){}
+                    }
+                    sess.durStr = newDurStr;
+                    console.log('[MR][long-sync] durStr ' + fmtLongDur(oldSec) + ' → ' + newDurStr);
+                    changed = true;
                 }
             } catch(e) { console.warn('[MR][long-sync]:', e); }
         }
         return sess;
+    }
+
+    // [p425.175] Helper: duración en segundos de un bloque. Prioridad durSec >
+    // durStr parseado > km × pace según color. Fallback paces.easy conservador.
+    function _mrBlockSecs(b, paces) {
+        if (!b) return 0;
+        if (b.durSec != null && !isNaN(b.durSec)) return b.durSec;
+        if (b.durStr) {
+            var s = String(b.durStr).trim();
+            // "2h15" o "2h"
+            var mH = s.match(/^(\d+)h(\d{0,2})$/);
+            if (mH) return parseInt(mH[1],10)*3600 + (parseInt(mH[2]||'0',10)||0)*60;
+            // "15 min" o "15min"
+            var mM = s.match(/^(\d+)\s*min$/i);
+            if (mM) return parseInt(mM[1],10)*60;
+            // "90s" o "90 s"
+            var mS = s.match(/^(\d+)\s*s$/i);
+            if (mS) return parseInt(mS[1],10);
+        }
+        if (b.km && paces) {
+            // Fallback: pace según color del bloque
+            var pace = paces.easy || 0;
+            if (b.color === '#C9A84C' || b.color === '#d9a441') pace = paces.marathon || pace;
+            else if (b.color === '#f87171') pace = paces.threshold || pace;
+            else if (b.color === '#ef4444') pace = paces.interval || pace;
+            if (pace) return Math.round(b.km * pace);
+        }
+        return 0;
     }
     // Strides neuromusculares -> rojo + sin objetivo (a sensaci\u00f3n); cuestas -> naranja + sin objetivo.
     // "MP strides" (reps a ritmo MP) se excluyen: mantienen su dorado. Recuperaciones intactas.
