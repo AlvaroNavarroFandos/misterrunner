@@ -8906,9 +8906,10 @@
         document.querySelectorAll('#aiw-sheet .aiw-card').forEach(function(c) {
             c.style.display = (String(c.getAttribute('data-aiw-step')) === String(n)) ? 'block' : 'none';
         });
+        // [p425.172] Progress dots sobre fondo dorado: crimson activas, blanco translucido inactivas
         document.querySelectorAll('#aiw-sheet .aiw-dot').forEach(function(d) {
             var dn = parseInt(d.getAttribute('data-dot'), 10);
-            d.style.background = (dn <= n) ? 'var(--gold)' : 'var(--border)';
+            d.style.background = (dn <= n) ? 'var(--crimson)' : 'rgba(255,255,255,.35)';
         });
     }
 
@@ -8958,10 +8959,11 @@
                 { l: 'Calorías', v: a.calories ? Math.round(a.calories) + ' kcal' : '—' },
                 { l: 'Desnivel', v: a.elevGain != null ? '+' + Math.round(a.elevGain) + ' m' : '—' }
             ];
+            // [p425.172] Cada stat con fondo BLANCO para destacar sobre dorado
             statsEl.innerHTML = stats.map(function(s) {
-                return '<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 8px;text-align:center;">'
-                     +   '<div style="font-size:9px;text-transform:uppercase;color:var(--tm);letter-spacing:.8px;font-weight:700;margin-bottom:4px;">' + s.l + '</div>'
-                     +   '<div style="font-size:14px;font-weight:800;color:var(--tw);font-variant-numeric:tabular-nums;">' + s.v + '</div>'
+                return '<div style="background:#FFFFFF;border:1.5px solid rgba(255,255,255,.4);border-radius:10px;padding:10px 8px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.1);">'
+                     +   '<div style="font-size:9px;text-transform:uppercase;color:#6b7280;letter-spacing:.8px;font-weight:700;margin-bottom:4px;">' + s.l + '</div>'
+                     +   '<div style="font-size:14px;font-weight:900;color:#1C1C1E;font-variant-numeric:tabular-nums;">' + s.v + '</div>'
                      + '</div>';
             }).join('');
         }
@@ -8974,21 +8976,25 @@
         var ctx = _aiwState.context || {};
         var a = _aiwState.activity || {};
         if (!ctx || !ctx.planned_pace_target) {
-            cmpEl.innerHTML = '<div style="background:rgba(148,163,184,.1);border:1px dashed var(--border);border-radius:10px;padding:10px;font-size:12px;color:var(--tm);text-align:center;">Sin match con el plan</div>';
+            // [p425.172] Sin match: fondo blanco tenue para contraste con dorado
+            cmpEl.innerHTML = '<div style="background:rgba(255,255,255,.92);border:1.5px solid rgba(255,255,255,.4);border-radius:12px;padding:12px;font-size:12px;color:#B8923E;text-align:center;font-weight:700;">Sin match con el plan</div>';
             return;
         }
         var realPace = (a.distKm > 0 && a.durationSec > 0) ? (a.durationSec / a.distKm) : 0;
         var plannedPace = ctx.planned_pace_target || 0;
         var deltaS = Math.round(realPace - plannedPace);
         var deltaTxt = deltaS === 0 ? '0' : (deltaS > 0 ? '+' + deltaS + '"' : deltaS + '"');
-        var deltaColor = Math.abs(deltaS) <= 10 ? '#22c55e' : (Math.abs(deltaS) <= 25 ? '#fbbf24' : '#ef4444');
+        var deltaColor = Math.abs(deltaS) <= 10 ? '#16a34a' : (Math.abs(deltaS) <= 25 ? '#d97706' : '#dc2626');
         var phaseLbl = (typeof _RPE_PHASE_LABELS !== 'undefined' && ctx.phase && _RPE_PHASE_LABELS[ctx.phase]) ? _RPE_PHASE_LABELS[ctx.phase] : (ctx.phase || '');
-        cmpEl.innerHTML = '<div style="background:rgba(201,168,76,.08);border:1.5px solid rgba(201,168,76,.3);border-radius:12px;padding:12px;">'
-            +   '<div style="font-size:9px;text-transform:uppercase;letter-spacing:1.2px;color:var(--gold);font-weight:800;margin-bottom:8px;">📊 vs Plan ' + phaseLbl + '</div>'
+        // [p425.172] Álvaro: "la comparativa mejor de una manera que sea mas
+        // visible que se la come el fondo". Fondo BLANCO fuerte + sombra +
+        // textos oscuros para máximo contraste sobre el gradient dorado.
+        cmpEl.innerHTML = '<div style="background:#FFFFFF;border:1.5px solid rgba(255,255,255,.4);border-radius:12px;padding:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);">'
+            +   '<div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#B8923E;font-weight:900;margin-bottom:10px;">vs Plan ' + phaseLbl + '</div>'
             +   '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font-size:13px;">'
-            +     '<div style="text-align:center;"><div style="font-size:10px;color:var(--tm);">Plan</div><div style="font-weight:800;font-variant-numeric:tabular-nums;">' + _aiwFmtPace(plannedPace) + '/km</div></div>'
-            +     '<div style="font-weight:900;color:' + deltaColor + ';font-variant-numeric:tabular-nums;font-size:14px;">' + deltaTxt + '/km</div>'
-            +     '<div style="text-align:center;"><div style="font-size:10px;color:var(--tm);">Real</div><div style="font-weight:800;font-variant-numeric:tabular-nums;">' + _aiwFmtPace(realPace) + '/km</div></div>'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.6px;">Plan</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:14px;">' + _aiwFmtPace(plannedPace) + '/km</div></div>'
+            +     '<div style="font-weight:900;color:' + deltaColor + ';font-variant-numeric:tabular-nums;font-size:15px;background:rgba(0,0,0,.05);padding:4px 8px;border-radius:8px;">' + deltaTxt + '/km</div>'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.6px;">Real</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:14px;">' + _aiwFmtPace(realPace) + '/km</div></div>'
             +   '</div>'
             + '</div>';
     }
