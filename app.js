@@ -14762,7 +14762,11 @@
         return `${Math.floor(spk / 60)}'${String(Math.round(spk % 60)).padStart(2,'0')}"`;
     }
 
-    function showImportModal(data) {
+    // [p425.169] Rellenar DOM del modal SIN abrirlo. Sacado del cuerpo de
+    // showImportModal para que _mrSetPendingFromStravaAndOpen pueda rellenar
+    // los campos silenciosamente cuando viene del picker Strava y guardar
+    // directamente (saltando el formulario manual intermedio).
+    function _fillImportModalDom(data) {
         document.getElementById('imp-dist').textContent  = data.distKm > 0 ? data.distKm.toFixed(2) : '—';
         document.getElementById('imp-dur').textContent   = data.durationSec > 0 ? secsToHMS(data.durationSec) : '—';
         document.getElementById('imp-pace').textContent  = paceStr(data.distKm, data.durationSec);
@@ -14823,6 +14827,14 @@
             }
             updateRaceVisibility();
         })();
+    }
+
+    // [p425.169] showImportModal mantiene su firma: rellenar DOM + abrir sheet.
+    // Para el flow de picker Strava, _mrSetPendingFromStravaAndOpen usa solo
+    // _fillImportModalDom (sin openSheet) y llama _saveImportedActivityCore
+    // directamente → el wizard premium sale post-save sin modal manual visible.
+    function showImportModal(data) {
+        _fillImportModalDom(data);
         openSheet('import-modal');
     }
 
@@ -14836,6 +14848,33 @@
     function _mrSetPendingFromStravaAndOpen(data) {
         if (!data || typeof data !== 'object') return false;
         pendingFitData = data;
+        // [p425.169] Detectar si venimos del picker Strava (autosync-sheet): si
+        // consumingFromQueue activo con pendingId, el user NO quiere ver el
+        // modal manual "Nueva Actividad" con 10 campos — directamente el wizard
+        // premium 3-cards. Álvaro: "seguimos igual, algo pasa que no sale el
+        // nuevo formulario" tras ver el modal manual. Los defaults ya vienen
+        // bien del bridge Strava (nombre, tipo auto-detected, outfit por defecto).
+        // El user puede editar nombre+tipo+zapas+outfit en el wizard premium.
+        var _fromStravaPicker = !!(window._stravaPendingState &&
+                                   window._stravaPendingState.consumingFromQueue &&
+                                   window._stravaPendingState.consumingFromQueue.pendingId);
+        if (_fromStravaPicker) {
+            console.log('[MR][aiw] skip modal manual · Strava picker → wizard directo');
+            try {
+                // Rellenar el DOM del modal sin abrirlo (para que
+                // _saveImportedActivityCore encuentre los valores donde los lee)
+                _fillImportModalDom(data);
+                // Guardar inmediatamente → dispara el hook post-save → wizard premium
+                if (typeof _saveImportedActivityCore === 'function') {
+                    _saveImportedActivityCore();
+                    return true;
+                }
+            } catch(e) {
+                console.warn('[MR][aiw] direct-save Strava falló, abriendo modal manual:', e);
+                // Fallback al flow clásico
+            }
+        }
+        // Flow normal: imports manuales FIT/TCX/GPX → modal manual (edit antes de guardar)
         showImportModal(data);
         // [v2.30.1-p425.116] Toggle del boton "Descartar": visible SOLO si estamos
         // consumiendo cola Strava (consumingFromQueue activo con pendingId). En
@@ -14843,10 +14882,7 @@
         try {
             var _dbtn = document.getElementById('btn-import-discard');
             if (_dbtn) {
-                var _fromQueue = !!(window._stravaPendingState &&
-                                    window._stravaPendingState.consumingFromQueue &&
-                                    window._stravaPendingState.consumingFromQueue.pendingId);
-                _dbtn.style.display = _fromQueue ? '' : 'none';
+                _dbtn.style.display = _fromStravaPicker ? '' : 'none';
             }
         } catch(_){}
         return true;
