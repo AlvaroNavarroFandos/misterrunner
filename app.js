@@ -9007,6 +9007,80 @@
     }
     window._aiwOnTypeChange = _aiwOnTypeChange;
 
+    // [p425.171] Handlers temperatura + foto en Card 1
+    function _aiwOnTempChange(v) {
+        var n = parseFloat(v);
+        _aiwState.avgTemp = (!isNaN(n)) ? n : null;
+    }
+    window._aiwOnTempChange = _aiwOnTempChange;
+
+    function _aiwPickPhoto() {
+        try {
+            var input = document.getElementById('aiw-c1-photo-input');
+            if (input) input.click();
+        } catch(_){}
+    }
+    window._aiwPickPhoto = _aiwPickPhoto;
+
+    function _aiwOnPhotoSelected(inputEl) {
+        try {
+            var f = inputEl && inputEl.files && inputEl.files[0];
+            if (!f) return;
+            // Validar tipo
+            if (!/^image\//.test(f.type)) {
+                console.warn('[MR][aiw] photo: not image');
+                return;
+            }
+            // Comprimir/resize via canvas (igual patrón que el modal manual)
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                var dataUrl = e.target.result;
+                var img = new Image();
+                img.onload = function() {
+                    try {
+                        var MAX_W = 1200, MAX_H = 1200;
+                        var w = img.width, h = img.height;
+                        if (w > MAX_W || h > MAX_H) {
+                            var r = Math.min(MAX_W / w, MAX_H / h);
+                            w = Math.round(w * r); h = Math.round(h * r);
+                        }
+                        var canvas = document.createElement('canvas');
+                        canvas.width = w; canvas.height = h;
+                        var cx = canvas.getContext('2d');
+                        cx.drawImage(img, 0, 0, w, h);
+                        var b64 = canvas.toDataURL('image/jpeg', 0.82);
+                        _aiwState.photoB64 = b64;
+                        // Mostrar preview
+                        var prev = document.getElementById('aiw-c1-photo-preview');
+                        var imgEl = document.getElementById('aiw-c1-photo-img');
+                        var lbl = document.getElementById('aiw-c1-photo-label');
+                        if (imgEl) imgEl.src = b64;
+                        if (prev) prev.style.display = '';
+                        if (lbl) lbl.textContent = 'Cambiar';
+                    } catch(err) { console.warn('[MR][aiw] photo resize:', err); }
+                };
+                img.onerror = function() { console.warn('[MR][aiw] photo img load error'); };
+                img.src = dataUrl;
+            };
+            reader.onerror = function() { console.warn('[MR][aiw] photo reader error'); };
+            reader.readAsDataURL(f);
+            // Reset input para poder re-seleccionar el mismo archivo
+            try { inputEl.value = ''; } catch(_){}
+        } catch(e) { console.warn('[MR][aiw] photo select:', e); }
+    }
+    window._aiwOnPhotoSelected = _aiwOnPhotoSelected;
+
+    function _aiwClearPhoto() {
+        _aiwState.photoB64 = null;
+        var prev = document.getElementById('aiw-c1-photo-preview');
+        var imgEl = document.getElementById('aiw-c1-photo-img');
+        var lbl = document.getElementById('aiw-c1-photo-label');
+        if (imgEl) imgEl.src = '';
+        if (prev) prev.style.display = 'none';
+        if (lbl) lbl.textContent = 'Añadir';
+    }
+    window._aiwClearPhoto = _aiwClearPhoto;
+
     function _aiwRenderCard2() {
         var grid = document.getElementById('aiw-c2-grid');
         if (!grid || grid.dataset.aiwRendered === '1') return;
@@ -9124,27 +9198,31 @@
                 var btn = document.querySelector('[data-aiw-sleeve="' + v + '"]');
                 if (btn) {
                     var active = (state2.shirtSleeve || 'short') === v;
-                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
-                    btn.style.color = active ? '#fff' : 'var(--ts)';
-                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                    // [p425.171] Toggles sobre fondo dorado: activo crimson, inactivo blanco con texto dorado
+                    btn.style.background = active ? 'var(--crimson)' : '#FFFFFF';
+                    btn.style.color = active ? '#fff' : '#B8923E';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'rgba(255,255,255,.4)';
+                    btn.style.fontWeight = '800';
                 }
             });
             ['short','tights'].forEach(function(v) {
                 var btn = document.querySelector('[data-aiw-bottoms="' + v + '"]');
                 if (btn) {
                     var active = (state2.bottomsType || 'short') === v;
-                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
-                    btn.style.color = active ? '#fff' : 'var(--ts)';
-                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                    btn.style.background = active ? 'var(--crimson)' : '#FFFFFF';
+                    btn.style.color = active ? '#fff' : '#B8923E';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'rgba(255,255,255,.4)';
+                    btn.style.fontWeight = '800';
                 }
             });
             ['short','long'].forEach(function(v) {
                 var btn = document.querySelector('[data-aiw-sock="' + v + '"]');
                 if (btn) {
                     var active = (state2.sockType || 'long') === v;
-                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
-                    btn.style.color = active ? '#fff' : 'var(--ts)';
-                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                    btn.style.background = active ? 'var(--crimson)' : '#FFFFFF';
+                    btn.style.color = active ? '#fff' : '#B8923E';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'rgba(255,255,255,.4)';
+                    btn.style.fontWeight = '800';
                 }
             });
             // [p425.159] Pintar swatches de color de cada parte
@@ -9165,9 +9243,10 @@
                 var btn = document.querySelector('[data-aiw-style="' + v + '"]');
                 if (btn) {
                     var active = (state2.shirtStyle || 'plain') === v;
-                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
-                    btn.style.color = active ? '#fff' : 'var(--ts)';
-                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                    btn.style.background = active ? 'var(--crimson)' : '#FFFFFF';
+                    btn.style.color = active ? '#fff' : '#B8923E';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'rgba(255,255,255,.4)';
+                    btn.style.fontWeight = '800';
                 }
             });
             // [p425.163] Highlighting del chaleco (4 opciones)
@@ -9175,9 +9254,10 @@
                 var btn = document.querySelector('[data-aiw-vest="' + v + '"]');
                 if (btn) {
                     var active = (state2.vest || 'none') === v;
-                    btn.style.background = active ? 'var(--crimson)' : 'var(--card)';
-                    btn.style.color = active ? '#fff' : 'var(--ts)';
-                    btn.style.borderColor = active ? 'var(--crimson)' : 'var(--border)';
+                    btn.style.background = active ? 'var(--crimson)' : '#FFFFFF';
+                    btn.style.color = active ? '#fff' : '#B8923E';
+                    btn.style.borderColor = active ? 'var(--crimson)' : 'rgba(255,255,255,.4)';
+                    btn.style.fontWeight = '800';
                 }
             });
         } catch(_){}
@@ -9329,7 +9409,10 @@
             shoeId: _aiwState.shoeId,
             type: _aiwState.type,
             title: _aiwState.title,
-            balance: _aiwState.balance || 50
+            balance: _aiwState.balance || 50,
+            // [p425.171] Nuevos campos de Card 1
+            avgTemp: _aiwState.avgTemp != null ? _aiwState.avgTemp : null,
+            photoB64: _aiwState.photoB64 || null
         };
         if (typeof _aiwResolve === 'function') { var r = _aiwResolve; _aiwResolve = null; r(result); }
         try { closeSheet('aiw-sheet'); } catch(_){}
@@ -9370,6 +9453,12 @@
                 }
             } catch(e) { console.warn('[MR][aiw] preload outfit:', e); }
         }
+        // [p425.171] Pre-cargar temp + foto si ya existen en el act
+        var _initTemp = null;
+        if (activity && activity.avgTemp != null && !isNaN(parseFloat(activity.avgTemp))) {
+            _initTemp = parseFloat(activity.avgTemp);
+        }
+        var _initPhoto = (activity && activity.photoB64) ? activity.photoB64 : null;
         _aiwState = {
             step: 1,
             activity: activity || {},
@@ -9378,8 +9467,27 @@
             shoeId: (activity && activity.shoeId) ? activity.shoeId : null,
             type: (activity && activity.type) ? activity.type : 'easy',
             title: (activity && activity.name) ? activity.name : null,
-            balance: _initBalance
+            balance: _initBalance,
+            avgTemp: _initTemp,
+            photoB64: _initPhoto
         };
+        // Pre-rellenar DOM temp + foto preview (Card 1)
+        try {
+            var tempInput = document.getElementById('aiw-c1-temp');
+            if (tempInput) tempInput.value = (_initTemp != null) ? String(_initTemp) : '';
+            var photoPrev = document.getElementById('aiw-c1-photo-preview');
+            var photoImg = document.getElementById('aiw-c1-photo-img');
+            var photoLbl = document.getElementById('aiw-c1-photo-label');
+            if (_initPhoto) {
+                if (photoImg) photoImg.src = _initPhoto;
+                if (photoPrev) photoPrev.style.display = '';
+                if (photoLbl) photoLbl.textContent = 'Cambiar';
+            } else {
+                if (photoImg) photoImg.src = '';
+                if (photoPrev) photoPrev.style.display = 'none';
+                if (photoLbl) photoLbl.textContent = 'Añadir';
+            }
+        } catch(e) { console.warn('[MR][aiw] c1 preload temp/photo:', e); }
         // Render card 1
         try { _aiwRenderCard1(); } catch(e) { console.warn('[MR][aiw] renderCard1:', e); }
         _aiwShowStep(1);
@@ -9611,6 +9719,9 @@
                     act.name = String(res.title).trim();
                 }
                 if (res.balance != null) act.balanceL = Number(res.balance);
+                // [p425.171] Temperatura + foto (Card 1)
+                if (res.avgTemp != null) act.avgTemp = res.avgTemp;
+                if (res.photoB64) act.photoB64 = res.photoB64;
                 // Outfit: outfitState global ya fue mutado por los setters del wizard
                 if (typeof outfitState === 'object' && outfitState) {
                     act.outfit = Object.assign({}, outfitState);
@@ -15004,6 +15115,17 @@
                     if (res.balance != null) {
                         var balEl = document.getElementById('imp-balance');
                         if (balEl) balEl.value = String(res.balance);
+                    }
+                    // [p425.171] Temperatura del wizard → DOM del modal manual
+                    if (res.avgTemp != null) {
+                        var tempEl = document.getElementById('imp-temp');
+                        if (tempEl) tempEl.value = String(res.avgTemp);
+                    }
+                    // [p425.171] Foto del wizard → variable global _importPhotoB64
+                    // (que es lo que _saveImportedActivityCore lee)
+                    if (res.photoB64) {
+                        try { _importPhotoB64 = res.photoB64; } catch(_){}
+                        try { window._importPhotoB64 = res.photoB64; } catch(_){}
                     }
                     // RPE: pre-rellenar en pendingFitData para que _saveImportedActivityCore
                     // lo meta en el act (en vez de hardcoded null). Así el hook post-save
