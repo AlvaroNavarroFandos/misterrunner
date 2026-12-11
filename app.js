@@ -9022,6 +9022,28 @@
         }
         grid.innerHTML = html;
         grid.dataset.aiwRendered = '1';
+        // [p425.170] Pre-seleccionar RPE si ya venía del act (edición)
+        try {
+            if (_aiwState && _aiwState.rpe != null) {
+                var _n = _aiwState.rpe;
+                grid.querySelectorAll('.rpe-sheet-btn').forEach(function(b, idx) {
+                    b.style.transform = (idx + 1 === _n) ? 'scale(1.08)' : 'scale(1)';
+                    b.style.boxShadow = (idx + 1 === _n) ? '0 0 0 3px var(--gold)' : '';
+                });
+                var btn = document.getElementById('aiw-c2-next');
+                if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+            }
+            // [p425.170] Pre-rellenar slider balance con _aiwState.balance
+            var balInput = document.getElementById('aiw-c2-balance');
+            var balTxt = document.getElementById('aiw-c2-balance-txt');
+            if (balInput && _aiwState.balance != null) {
+                balInput.value = String(_aiwState.balance);
+                if (balTxt && typeof window._aiwOnBalanceChange === 'function') {
+                    // Trigger onInput para actualizar texto
+                    window._aiwOnBalanceChange(_aiwState.balance);
+                }
+            }
+        } catch(e) { console.warn('[MR][aiw] c2 preload:', e); }
     }
 
     function _aiwSelectRpe(n) {
@@ -9320,15 +9342,43 @@
             try { _aiwResolve(null); } catch(_){}
             _aiwResolve = null;
         }
-        // Reset state
+        // [p425.170] Reset state con PRE-CARGA de campos existentes del act.
+        // Usado por "Editar actividad" (act ya tiene outfit/rpe/balance/name
+        // guardados) + por el picker Strava pre-save (defaults del bridge).
+        // Antes solo cargaba shoeId+type → al editar, outfit/rpe/balance/name
+        // aparecían como defaults ignorando los valores guardados. Fix: cargar
+        // outfit a outfitState global, rpe/balance/title a _aiwState.
+        var _initRpe = null;
+        if (activity && activity.rpe != null && activity.rpe !== '') {
+            var _r = parseInt(activity.rpe, 10);
+            if (!isNaN(_r) && _r >= 1 && _r <= 10) _initRpe = _r;
+        }
+        var _initBalance = 50;
+        if (activity && activity.balanceL != null && activity.balanceL !== '') {
+            var _b = parseFloat(activity.balanceL);
+            if (!isNaN(_b) && _b >= 40 && _b <= 60) _initBalance = Math.round(_b);
+        }
+        // Pre-cargar outfit del act a outfitState global (lo lee _aiwRenderCard3)
+        if (activity && activity.outfit && typeof activity.outfit === 'object'
+            && typeof outfitState === 'object' && outfitState) {
+            try {
+                var keys = ['shirtStyle','shirtSleeve','shirtColor1','shirtColor2','bottomsType','shortsColor','sockType','socksColor','vest'];
+                for (var k = 0; k < keys.length; k++) {
+                    if (activity.outfit[keys[k]] != null) {
+                        outfitState[keys[k]] = activity.outfit[keys[k]];
+                    }
+                }
+            } catch(e) { console.warn('[MR][aiw] preload outfit:', e); }
+        }
         _aiwState = {
             step: 1,
             activity: activity || {},
             context: context || null,
-            rpe: null,
+            rpe: _initRpe,
             shoeId: (activity && activity.shoeId) ? activity.shoeId : null,
             type: (activity && activity.type) ? activity.type : 'easy',
-            balance: 50 // [p425.165] default 50/50
+            title: (activity && activity.name) ? activity.name : null,
+            balance: _initBalance
         };
         // Render card 1
         try { _aiwRenderCard1(); } catch(e) { console.warn('[MR][aiw] renderCard1:', e); }
@@ -9533,26 +9583,50 @@
             console.log('[MR][aiw] route=wizard · act=' + (act._dbActivityId || act.id || '?') + ' · type=' + (act.type || '?'));
             try {
                 var res = await window.showAutoImportWizard(act, ctx || {});
-                if (res && res.rpe != null && typeof window._saveRpeToActivity === 'function') {
-                    await window._saveRpeToActivity(act, res.rpe, ctx);
-                    // Persistir cambio de tipo
+                if (!res) {
+                    console.log('[MR][aiw] user canceló wizard');
+                    return null;
+                }
+                // [p425.170] Persistir TODOS los campos del wizard en una sola
+                // operación usando _updateActivityInSupabase(act) — helper
+                // canónico que mapea name/type/shoeId/balanceL/outfit → columnas
+                // BD. Antes se hacían UPDATEs sueltos y outfit/balance se perdían.
+                // (1) Mutar act con los valores del wizard
+                if (res.rpe != null) act.rpe = res.rpe;
+                if (res.type) act.type = res.type;
+                if (res.shoeId) {
+                    act.shoeId = res.shoeId;
+                    // Resolver nombre + color de la zapa
                     try {
-                        if (res.type && res.type !== act.type) {
-                            act.type = res.type;
-                            if (act._dbActivityId && window._sbClient) {
-                                await window._sbClient.from('activities').update({ workout_type: res.type }).eq('id', act._dbActivityId);
-                            }
+                        var sh = (typeof shoes !== 'undefined' && Array.isArray(shoes))
+                            ? shoes.find(function(x){ return String(x.id) === String(res.shoeId); })
+                            : null;
+                        if (sh) {
+                            if (sh.name) act.shoeName = sh.name;
+                            if (sh.colorHex) act.shoeColor = sh.colorHex;
                         }
-                    } catch(ee) { console.warn('[MR][aiw] update type:', ee); }
-                    // Persistir cambio de zapa
-                    try {
-                        if (res.shoeId && res.shoeId !== act.shoeId) {
-                            act.shoeId = res.shoeId;
-                            if (act._dbActivityId && window._sbClient) {
-                                await window._sbClient.from('activities').update({ shoe_id: res.shoeId }).eq('id', act._dbActivityId);
-                            }
-                        }
-                    } catch(ee) { console.warn('[MR][aiw] update shoe:', ee); }
+                    } catch(_){}
+                }
+                if (res.title != null && String(res.title).trim() !== '') {
+                    act.name = String(res.title).trim();
+                }
+                if (res.balance != null) act.balanceL = Number(res.balance);
+                // Outfit: outfitState global ya fue mutado por los setters del wizard
+                if (typeof outfitState === 'object' && outfitState) {
+                    act.outfit = Object.assign({}, outfitState);
+                }
+                // (2) Un solo UPDATE universal a BD
+                if (typeof window._updateActivityInSupabase === 'function') {
+                    try { await window._updateActivityInSupabase(act); }
+                    catch(ee) { console.warn('[MR][aiw] _updateActivityInSupabase:', ee); }
+                }
+                // (3) Si hubo RPE, correr _saveRpeToActivity para analyze trends +
+                // critical toast + repaint Home (side-effects además del UPDATE)
+                if (res.rpe != null && typeof window._saveRpeToActivity === 'function') {
+                    try { await window._saveRpeToActivity(act, res.rpe, ctx); }
+                    catch(ee) { console.warn('[MR][aiw] _saveRpeToActivity:', ee); }
+                } else {
+                    try { if (typeof window._mrRepaintHomeAfterActivityChange === 'function') window._mrRepaintHomeAfterActivityChange(); } catch(_){}
                 }
                 return res;
             } catch(e) {
@@ -14848,31 +14922,109 @@
     function _mrSetPendingFromStravaAndOpen(data) {
         if (!data || typeof data !== 'object') return false;
         pendingFitData = data;
-        // [p425.169] Detectar si venimos del picker Strava (autosync-sheet): si
-        // consumingFromQueue activo con pendingId, el user NO quiere ver el
-        // modal manual "Nueva Actividad" con 10 campos — directamente el wizard
-        // premium 3-cards. Álvaro: "seguimos igual, algo pasa que no sale el
-        // nuevo formulario" tras ver el modal manual. Los defaults ya vienen
-        // bien del bridge Strava (nombre, tipo auto-detected, outfit por defecto).
-        // El user puede editar nombre+tipo+zapas+outfit en el wizard premium.
+        // [p425.170] Detectar picker Strava (consumingFromQueue activo). Si sí:
+        // mostrar el wizard premium ANTES de guardar. El guardado solo ocurre
+        // cuando el user completa el wizard. Si cancela → NADA se guarda y el
+        // pending sigue en cola (consumingFromQueue reseteado).
+        // Álvaro: "al darle a la actividad a importar, se importa antes de que
+        // salga el formulario nuevo premium, el equilibrio metido no se porque
+        // luego no aparece en la actividad importada, hay que revisar el flujo
+        // para que no se importe absolutamente nada hasta que se rellena el
+        // formulario completo. El outfit tampoco se guarda".
+        // Fix: invertir orden - wizard FIRST, los valores del wizard (rpe,
+        // balance, outfit, type, shoe, title) se pre-escriben al DOM/outfitState
+        // ANTES de llamar _saveImportedActivityCore → se persisten correctamente.
         var _fromStravaPicker = !!(window._stravaPendingState &&
                                    window._stravaPendingState.consumingFromQueue &&
                                    window._stravaPendingState.consumingFromQueue.pendingId);
         if (_fromStravaPicker) {
-            console.log('[MR][aiw] skip modal manual · Strava picker → wizard directo');
-            try {
-                // Rellenar el DOM del modal sin abrirlo (para que
-                // _saveImportedActivityCore encuentre los valores donde los lee)
-                _fillImportModalDom(data);
-                // Guardar inmediatamente → dispara el hook post-save → wizard premium
-                if (typeof _saveImportedActivityCore === 'function') {
-                    _saveImportedActivityCore();
-                    return true;
+            console.log('[MR][aiw] Strava picker → wizard premium ANTES de guardar');
+            // Rellenar DOM silenciosamente (opciones del shoe-select, reset
+            // outfitState a default) ANTES de que el wizard abra — necesario
+            // porque el wizard lee shoes global y outfitState global.
+            try { _fillImportModalDom(data); } catch(e) { console.warn('[MR][aiw] fillDom pre-wizard:', e); }
+            // Lanzar wizard premium con act sintético (sin dbId porque aún no existe).
+            (async function() {
+                var _synthAct = {
+                    distKm: data.distKm,
+                    durationSec: data.durationSec,
+                    avgHr: data.avgHr,
+                    type: data._mrSuggestedType || 'easy',
+                    name: data.activityName || null,
+                    dateStr: data.dateStr,
+                    rpe: null,
+                    filesLoaded: 'strava'
+                };
+                var ctx = null;
+                try {
+                    ctx = (typeof window._getRpeContext === 'function')
+                        ? window._getRpeContext(_synthAct) : null;
+                } catch(_){}
+                var res = null;
+                try {
+                    if (typeof window.showAutoImportWizard === 'function') {
+                        res = await window.showAutoImportWizard(_synthAct, ctx || {});
+                    } else {
+                        console.warn('[MR][aiw] wizard no disponible → fallback a modal manual');
+                        showImportModal(data);
+                        return;
+                    }
+                } catch(e) { console.warn('[MR][aiw] wizard pre-save exception:', e); }
+                if (!res) {
+                    // User canceló → NO guardar, resetear consumingFromQueue
+                    // para que la pending vuelva a estar disponible y el user
+                    // pueda tocarla otra vez u otra pending sin bloqueo.
+                    console.log('[MR][aiw] wizard cancelado → import abortado, pending sigue en cola');
+                    pendingFitData = null;
+                    try {
+                        if (window._stravaPendingState) {
+                            window._stravaPendingState.consumingFromQueue = null;
+                        }
+                    } catch(_){}
+                    return;
                 }
-            } catch(e) {
-                console.warn('[MR][aiw] direct-save Strava falló, abriendo modal manual:', e);
-                // Fallback al flow clásico
-            }
+                // User completó wizard → pre-rellenar DOM + pendingFitData con sus valores
+                try {
+                    if (res.title) {
+                        var nameEl = document.getElementById('imp-name');
+                        if (nameEl) nameEl.value = res.title;
+                    }
+                    if (res.type) {
+                        var typeEl = document.getElementById('imp-type');
+                        if (typeEl && typeEl.querySelector('option[value="'+res.type+'"]')) {
+                            typeEl.value = res.type;
+                            // Disparar onchange si existe (para race-wrap visibility)
+                            try { typeEl.dispatchEvent(new Event('change', {bubbles:true})); } catch(_){}
+                        }
+                    }
+                    if (res.shoeId) {
+                        var shoeEl = document.getElementById('imp-shoe');
+                        if (shoeEl) shoeEl.value = String(res.shoeId);
+                    }
+                    if (res.balance != null) {
+                        var balEl = document.getElementById('imp-balance');
+                        if (balEl) balEl.value = String(res.balance);
+                    }
+                    // RPE: pre-rellenar en pendingFitData para que _saveImportedActivityCore
+                    // lo meta en el act (en vez de hardcoded null). Así el hook post-save
+                    // verá hasRpe=true y hará skip (no re-abre el wizard).
+                    if (res.rpe != null) {
+                        pendingFitData._aiwPrefilledRpe = res.rpe;
+                    }
+                    // outfitState global YA está mutado por los setters _aiwSet* del
+                    // wizard (_aiwSetShirtColor/Sleeve/etc). _saveImportedActivityCore
+                    // lee outfitState al construir el act → outfit del wizard se persiste.
+                } catch(e) { console.warn('[MR][aiw] prefill DOM post-wizard:', e); }
+                // Guardar ahora (con todos los datos del wizard pre-aplicados)
+                try {
+                    if (typeof _saveImportedActivityCore === 'function') {
+                        _saveImportedActivityCore();
+                    }
+                } catch(e) {
+                    console.warn('[MR][aiw] save post-wizard falló:', e);
+                }
+            })();
+            return true;
         }
         // Flow normal: imports manuales FIT/TCX/GPX → modal manual (edit antes de guardar)
         showImportModal(data);
@@ -19339,7 +19491,11 @@
             // [v4.0 GAP 4] RPE + context se rellenan tras el guardado vía bottom sheet
             // grande (mismo flujo que Strava). Aquí quedan null y el hook post-save
             // dispara showRpeQuickSheet + _saveRpeToActivity si el usuario valora.
-            rpe: null,
+            // [p425.170] EXCEPCIÓN: para el flow picker Strava, el wizard premium
+            // se abre ANTES de guardar y escribe el RPE elegido en
+            // pendingFitData._aiwPrefilledRpe → lo leemos aquí para que la activity
+            // se guarde YA con RPE. El hook post-save verá hasRpe=true y hará skip.
+            rpe: (pendingFitData && pendingFitData._aiwPrefilledRpe != null) ? pendingFitData._aiwPrefilledRpe : null,
             rpe_context: null,
             balanceL: document.getElementById('imp-balance')?.value?.trim() || '',
             photoB64: typeof _importPhotoB64 !== 'undefined' ? _importPhotoB64 : null,
@@ -22347,10 +22503,26 @@
             modal.addEventListener('click', function(ev) { if (ev.target === modal) closeModal(); });
             document.getElementById('act-actions-cancel').onclick = closeModal;
 
+            // [p425.170] Botón "Editar actividad" → ahora dispara el WIZARD PREMIUM
+            // en vez del modal clásico openActivityEdit. Álvaro: "cuando le das a
+            // editar actividad deberia salir el formulario premium igual que lo
+            // que hemos hecho". El wizard pre-carga outfit/rpe/balance/name del
+            // act existente (fix en showAutoImportWizard p170) y _aiwOrSheetForActivity
+            // persiste todos los cambios en un UPDATE. Fallback a openActivityEdit
+            // defensivo si el wizard no está disponible.
             document.getElementById('act-actions-edit').onclick = function() {
                 closeModal();
-                setTimeout(function() {
-                    try { openActivityEdit(act); } catch(_){}
+                setTimeout(async function() {
+                    try {
+                        if (typeof window._aiwOrSheetForActivity === 'function') {
+                            await window._aiwOrSheetForActivity(act);
+                        } else {
+                            openActivityEdit(act);
+                        }
+                    } catch(e) {
+                        console.warn('[MR] edit wizard:', e);
+                        try { openActivityEdit(act); } catch(_){}
+                    }
                 }, 280);
             };
 
