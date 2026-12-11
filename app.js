@@ -33459,6 +33459,44 @@
         }
         sess.blocks = out;
         out.forEach(_mrPaintStrides);
+        // [p425.174] FIX desync título-vs-bloques en LONG: _mrStructBlock
+        // puede autogenerar recuperaciones (ej. "rec 90s" ≈ 0.26km) dentro de
+        // reps cuando el label coincide con N×Qkm. Esos km extra NO se
+        // contaban en sess.dist calculado antes del estructurado, así que el
+        // título decía "15km" pero bloques sumaban ~18km. Fix: recalcular
+        // sess.dist = suma real de bloques (propios + reps × repeat) y
+        // reescribir el primer "Xkm" del desc. Sólo long (no series/tempo —
+        // su "distancia" tradicional se refiere a los km de trabajo, no al
+        // total). Tolerancia 0.5km para no tocar redondeos nimios.
+        if (sess.type === 'long') {
+            try {
+                var totalKm = 0;
+                for (var k = 0; k < out.length; k++) {
+                    var b = out[k];
+                    if (!b) continue;
+                    if (Array.isArray(b.reps) && b.reps.length) {
+                        var repeat = b.repeat || 1;
+                        var repSum = 0;
+                        for (var r = 0; r < b.reps.length; r++) {
+                            repSum += (b.reps[r].km || 0);
+                        }
+                        totalKm += repeat * repSum;
+                        if (b.km) totalKm += b.km;
+                    } else {
+                        totalKm += (b.km || 0);
+                    }
+                }
+                var newDistRounded = Math.round(totalKm);
+                if (newDistRounded > 0 && Math.abs(newDistRounded - (sess.dist || 0)) >= 1) {
+                    var oldDist = sess.dist;
+                    sess.dist = newDistRounded;
+                    if (sess.desc && typeof sess.desc === 'string') {
+                        sess.desc = sess.desc.replace(/(\d+)\s*km/, newDistRounded + 'km');
+                    }
+                    console.log('[MR][long-sync] sess.dist ' + oldDist + ' → ' + newDistRounded + ' km (suma real bloques)');
+                }
+            } catch(e) { console.warn('[MR][long-sync]:', e); }
+        }
         return sess;
     }
     // Strides neuromusculares -> rojo + sin objetivo (a sensaci\u00f3n); cuestas -> naranja + sin objetivo.
