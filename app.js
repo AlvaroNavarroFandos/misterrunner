@@ -9510,6 +9510,75 @@
     window._saveRpeToActivity = _saveRpeToActivity;
 
     // ═══════════════════════════════════════════════════════════════════════
+    // [p425.168] _aiwOrSheetForActivity(act) — helper UNIVERSAL que decide
+    // entre wizard premium y sheet simple. Usado por:
+    //   (1) post-save auto-import (Strava/COROS/manual FIT/TCX/GPX)
+    //   (2) botón "Valorar esfuerzo" del modal de acciones
+    //   (3) modal SKIP "Editar RPE" (v5.5)
+    // Antes cada caller tenía su copia del flow → bugs si solo 1 se migraba
+    // al wizard (como pasó con el botón "Valorar esfuerzo" que seguía
+    // mostrando el sheet simple aunque el wizard estuviera disponible).
+    // Ahora un único helper decide + persiste rpe + actualiza type/shoe.
+    // Si showAutoImportWizard no está disponible, fallback a showRpeQuickSheet.
+    // ═══════════════════════════════════════════════════════════════════════
+    async function _aiwOrSheetForActivity(act) {
+        if (!act) return null;
+        var ctx = null;
+        try {
+            ctx = (typeof window._getRpeContext === 'function')
+                ? window._getRpeContext(act) : null;
+        } catch(_){}
+        // Ruta 1: wizard premium si disponible
+        if (typeof window.showAutoImportWizard === 'function') {
+            console.log('[MR][aiw] route=wizard · act=' + (act._dbActivityId || act.id || '?') + ' · type=' + (act.type || '?'));
+            try {
+                var res = await window.showAutoImportWizard(act, ctx || {});
+                if (res && res.rpe != null && typeof window._saveRpeToActivity === 'function') {
+                    await window._saveRpeToActivity(act, res.rpe, ctx);
+                    // Persistir cambio de tipo
+                    try {
+                        if (res.type && res.type !== act.type) {
+                            act.type = res.type;
+                            if (act._dbActivityId && window._sbClient) {
+                                await window._sbClient.from('activities').update({ workout_type: res.type }).eq('id', act._dbActivityId);
+                            }
+                        }
+                    } catch(ee) { console.warn('[MR][aiw] update type:', ee); }
+                    // Persistir cambio de zapa
+                    try {
+                        if (res.shoeId && res.shoeId !== act.shoeId) {
+                            act.shoeId = res.shoeId;
+                            if (act._dbActivityId && window._sbClient) {
+                                await window._sbClient.from('activities').update({ shoe_id: res.shoeId }).eq('id', act._dbActivityId);
+                            }
+                        }
+                    } catch(ee) { console.warn('[MR][aiw] update shoe:', ee); }
+                }
+                return res;
+            } catch(e) {
+                console.warn('[MR][aiw] wizard exception, falling back to sheet:', e);
+                // caer al fallback sheet
+            }
+        }
+        // Ruta 2: fallback sheet simple
+        if (typeof window.showRpeQuickSheet === 'function') {
+            console.log('[MR][aiw] route=sheet (fallback) · act=' + (act._dbActivityId || act.id || '?'));
+            try {
+                var val = await window.showRpeQuickSheet(ctx || {});
+                if (val != null && typeof window._saveRpeToActivity === 'function') {
+                    await window._saveRpeToActivity(act, val, ctx);
+                }
+                return { rpe: val };
+            } catch(e) {
+                console.warn('[MR][aiw] sheet exception:', e);
+            }
+        }
+        console.warn('[MR][aiw] NO handler disponible · v=' + (window.__MR_VERSION || '?'));
+        return null;
+    }
+    window._aiwOrSheetForActivity = _aiwOrSheetForActivity;
+
+    // ═══════════════════════════════════════════════════════════════════════
     // [v4.0 GAP 4] analyzeRPETrends(activities, N=10) — detección de patrones
     // Umbrales fijos (Daniels/Pfitzinger):
     //   · Fatiga latente:  media RPE en easy/recovery > 6.0 (últimas N)
@@ -19484,45 +19553,29 @@
             // Se ejecuta después del upload a Supabase → act._dbActivityId ya
             // está seteado → _saveRpeToActivity puede hacer UPDATE limpio.
             try {
-                if ((act.rpe == null || act.rpe === '')
-                    && typeof window.showAutoImportWizard === 'function') {
-                    // [p425.156] Wizard premium multi-card: stats+tipo+comparativa → RPE → outfit+zapas
-                    var _aiwCtx = null;
-                    try {
-                        _aiwCtx = (typeof window._getRpeContext === 'function')
-                            ? window._getRpeContext(act) : null;
-                    } catch(_){}
-                    var _aiwRes = await window.showAutoImportWizard(act, _aiwCtx || {});
-                    if (_aiwRes && _aiwRes.rpe != null && typeof window._saveRpeToActivity === 'function') {
-                        await window._saveRpeToActivity(act, _aiwRes.rpe, _aiwCtx);
-                        // Si cambio el tipo o la zapatilla, actualizar
-                        try {
-                            if (_aiwRes.type && _aiwRes.type !== act.type) {
-                                act.type = _aiwRes.type;
-                                if (act._dbActivityId && window._sbClient) {
-                                    await window._sbClient.from('activities').update({ workout_type: _aiwRes.type }).eq('id', act._dbActivityId);
-                                }
-                            }
-                            if (_aiwRes.shoeId && _aiwRes.shoeId !== act.shoeId) {
-                                act.shoeId = _aiwRes.shoeId;
-                                if (act._dbActivityId && window._sbClient) {
-                                    await window._sbClient.from('activities').update({ shoe_id: _aiwRes.shoeId }).eq('id', act._dbActivityId);
-                                }
-                            }
-                        } catch(ee) { console.warn('[MR][aiw] update type/shoe:', ee); }
-                    }
-                } else if ((act.rpe == null || act.rpe === '')
-                    && typeof window.showRpeQuickSheet === 'function') {
-                    // Fallback al sheet simple si el wizard no está cargado
-                    var _rpeCtx = null;
-                    try {
-                        _rpeCtx = (typeof window._getRpeContext === 'function')
-                            ? window._getRpeContext(act) : null;
-                    } catch(_){}
-                    var _rpeVal = await window.showRpeQuickSheet(_rpeCtx || {});
-                    if (_rpeVal != null && typeof window._saveRpeToActivity === 'function') {
-                        await window._saveRpeToActivity(act, _rpeVal, _rpeCtx);
-                    }
+                // [p425.168] Log trazable Álvaro: ruta tomada + cache-busting check.
+                // Alvaro reportó ayer en móvil que import Strava NO mostró el wizard
+                // (solo sheet simple). ROOT CAUSE más probable: SW de la PWA sirvió
+                // app.js cacheado pre-p156 → window.showAutoImportWizard no registrada
+                // → cae al fallback. El código SIEMPRE fue universal (no filtra por
+                // filesLoaded). Este log permite diagnosticar la próxima vez desde
+                // Safari Develop → iPhone: ver si hay wizard disponible y qué ruta
+                // se toma. También incluye __MR_VERSION para detectar cache viejo.
+                var _hasRpe = !(act.rpe == null || act.rpe === '');
+                var _wizardFn = typeof window.showAutoImportWizard === 'function';
+                var _sheetFn = typeof window.showRpeQuickSheet === 'function';
+                console.log('[MR][aiw] post-save hook · v=' + (window.__MR_VERSION || '?')
+                    + ' · filesLoaded=' + (act.filesLoaded || '?')
+                    + ' · hasRpe=' + _hasRpe
+                    + ' · wizard=' + _wizardFn
+                    + ' · sheet=' + _sheetFn);
+                if (_hasRpe) {
+                    console.log('[MR][aiw] skip (ya tiene RPE)');
+                } else if (typeof window._aiwOrSheetForActivity === 'function') {
+                    // [p425.168] Caller delegado al helper universal
+                    await window._aiwOrSheetForActivity(act);
+                } else {
+                    console.warn('[MR][aiw] helper _aiwOrSheetForActivity NO disponible → cache viejo? v=' + (window.__MR_VERSION || '?'));
                 }
             } catch(e) {
                 console.warn('[MR][aiw] post-save (no bloqueante):', e);
@@ -22266,17 +22319,25 @@
             };
 
             // [v4.0 GAP 4] Handler del botón "Valorar RPE" (existe solo si act.rpe == null)
+            // [p425.168] Ahora usa helper universal _aiwOrSheetForActivity → wizard premium
+            // en vez del sheet simple cuando esté disponible. Mismo comportamiento que
+            // auto-import de Strava/COROS: 3-cards wizard con stats + RPE + outfit + zapas.
             var _rpeBtn = document.getElementById('act-actions-rpe');
             if (_rpeBtn) {
                 _rpeBtn.onclick = function() {
                     closeModal();
                     setTimeout(async function() {
                         try {
-                            var ctx = (typeof window._getRpeContext === 'function')
-                                ? window._getRpeContext(act) : null;
-                            var val = await window.showRpeQuickSheet(ctx || {});
-                            if (val != null && typeof window._saveRpeToActivity === 'function') {
-                                await window._saveRpeToActivity(act, val, ctx);
+                            if (typeof window._aiwOrSheetForActivity === 'function') {
+                                await window._aiwOrSheetForActivity(act);
+                            } else {
+                                // Fallback defensivo (cache viejo sin helper)
+                                var ctx = (typeof window._getRpeContext === 'function')
+                                    ? window._getRpeContext(act) : null;
+                                var val = await window.showRpeQuickSheet(ctx || {});
+                                if (val != null && typeof window._saveRpeToActivity === 'function') {
+                                    await window._saveRpeToActivity(act, val, ctx);
+                                }
                             }
                         } catch(e) { console.warn('[MR][GAP4] rpe action:', e); }
                     }, 280);
@@ -39956,8 +40017,10 @@
             }, 280);
         };
 
-        // [v5.5 SKIP] Editar RPE → reutilizar showRpeQuickSheet + _saveRpeToActivity del GAP 4.
-        // Solo bindear si el botón existe (running matched no skipped).
+        // [v5.5 SKIP] Editar RPE desde el modal de acciones del plan.
+        // [p425.168] Migrado a helper universal _aiwOrSheetForActivity → wizard
+        // premium (stats + RPE + outfit + zapas) en vez del sheet simple cuando
+        // esté disponible. Mismo comportamiento que post-import de Strava/COROS.
         var _rpeBtn = document.getElementById('plan-sa-rpe');
         if (_rpeBtn) _rpeBtn.onclick = function() {
             closeModal();
@@ -39966,13 +40029,18 @@
                     if (typeof activities === 'undefined' || !Array.isArray(activities)) return;
                     var act = activities.find(function(a) { return a && a.dateStr === sessDate && a.type === sess.type; });
                     if (!act) return;
-                    var ctx = (typeof window._getRpeContext === 'function') ? (window._getRpeContext(act) || {}) : {};
-                    if (typeof window.showRpeQuickSheet === 'function') {
-                        Promise.resolve(window.showRpeQuickSheet(ctx)).then(function(rpeVal) {
-                            if (rpeVal != null && typeof window._saveRpeToActivity === 'function') {
-                                try { window._saveRpeToActivity(act, rpeVal, ctx); } catch(_){}
-                            }
-                        }).catch(function(){});
+                    if (typeof window._aiwOrSheetForActivity === 'function') {
+                        Promise.resolve(window._aiwOrSheetForActivity(act)).catch(function(){});
+                    } else {
+                        // Fallback defensivo (cache viejo sin helper)
+                        var ctx = (typeof window._getRpeContext === 'function') ? (window._getRpeContext(act) || {}) : {};
+                        if (typeof window.showRpeQuickSheet === 'function') {
+                            Promise.resolve(window.showRpeQuickSheet(ctx)).then(function(rpeVal) {
+                                if (rpeVal != null && typeof window._saveRpeToActivity === 'function') {
+                                    try { window._saveRpeToActivity(act, rpeVal, ctx); } catch(_){}
+                                }
+                            }).catch(function(){});
+                        }
                     }
                 } catch(e) { console.warn('[MR][SKIP] rpe edit:', e); }
             }, 280);
