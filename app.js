@@ -8959,11 +8959,13 @@
                 { l: 'Calorías', v: a.calories ? Math.round(a.calories) + ' kcal' : '—' },
                 { l: 'Desnivel', v: a.elevGain != null ? '+' + Math.round(a.elevGain) + ' m' : '—' }
             ];
-            // [p425.172] Cada stat con fondo BLANCO para destacar sobre dorado
+            // [p425.173] Labels más grandes y oscuros para que se vean bien (Álvaro
+            // marcó en rosa donde faltaba el título de cada stat → 9px era demasiado
+            // pequeño y #6b7280 muy claro). Ahora 11px + #374151 + font-weight 800.
             statsEl.innerHTML = stats.map(function(s) {
-                return '<div style="background:#FFFFFF;border:1.5px solid rgba(255,255,255,.4);border-radius:10px;padding:10px 8px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.1);">'
-                     +   '<div style="font-size:9px;text-transform:uppercase;color:#6b7280;letter-spacing:.8px;font-weight:700;margin-bottom:4px;">' + s.l + '</div>'
-                     +   '<div style="font-size:14px;font-weight:900;color:#1C1C1E;font-variant-numeric:tabular-nums;">' + s.v + '</div>'
+                return '<div style="background:#FFFFFF;border:1.5px solid rgba(255,255,255,.4);border-radius:10px;padding:8px 6px 10px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.1);">'
+                     +   '<div style="font-size:10px;text-transform:uppercase;color:#374151;letter-spacing:.7px;font-weight:800;margin-bottom:5px;line-height:1.1;">' + s.l + '</div>'
+                     +   '<div style="font-size:14px;font-weight:900;color:#1C1C1E;font-variant-numeric:tabular-nums;line-height:1.1;">' + s.v + '</div>'
                      + '</div>';
             }).join('');
         }
@@ -8989,12 +8991,17 @@
         // [p425.172] Álvaro: "la comparativa mejor de una manera que sea mas
         // visible que se la come el fondo". Fondo BLANCO fuerte + sombra +
         // textos oscuros para máximo contraste sobre el gradient dorado.
+        // [p425.173] Label "vs Plan Build" más grande y centrado (Álvaro marcó
+        // en azul donde faltaba el título de la comparativa). 10px→13px,
+        // centrado, con pill dorada para destacar sobre fondo blanco.
         cmpEl.innerHTML = '<div style="background:#FFFFFF;border:1.5px solid rgba(255,255,255,.4);border-radius:12px;padding:14px;box-shadow:0 4px 14px rgba(0,0,0,.18);">'
-            +   '<div style="font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#B8923E;font-weight:900;margin-bottom:10px;">vs Plan ' + phaseLbl + '</div>'
+            +   '<div style="text-align:center;margin-bottom:12px;">'
+            +     '<span style="display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:#FFFFFF;font-weight:900;background:linear-gradient(135deg,#C9A84C 0%,#B8923E 100%);padding:4px 12px;border-radius:999px;">Comparativa vs Plan · ' + phaseLbl + '</span>'
+            +   '</div>'
             +   '<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;font-size:13px;">'
-            +     '<div style="text-align:center;"><div style="font-size:10px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.6px;">Plan</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:14px;">' + _aiwFmtPace(plannedPace) + '/km</div></div>'
-            +     '<div style="font-weight:900;color:' + deltaColor + ';font-variant-numeric:tabular-nums;font-size:15px;background:rgba(0,0,0,.05);padding:4px 8px;border-radius:8px;">' + deltaTxt + '/km</div>'
-            +     '<div style="text-align:center;"><div style="font-size:10px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:.6px;">Real</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:14px;">' + _aiwFmtPace(realPace) + '/km</div></div>'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:#374151;font-weight:800;text-transform:uppercase;letter-spacing:.7px;margin-bottom:3px;">Plan</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:15px;">' + _aiwFmtPace(plannedPace) + '/km</div></div>'
+            +     '<div style="font-weight:900;color:' + deltaColor + ';font-variant-numeric:tabular-nums;font-size:15px;background:rgba(0,0,0,.05);padding:5px 10px;border-radius:8px;">' + deltaTxt + '/km</div>'
+            +     '<div style="text-align:center;"><div style="font-size:10px;color:#374151;font-weight:800;text-transform:uppercase;letter-spacing:.7px;margin-bottom:3px;">Real</div><div style="font-weight:900;font-variant-numeric:tabular-nums;color:#1C1C1E;font-size:15px;">' + _aiwFmtPace(realPace) + '/km</div></div>'
             +   '</div>'
             + '</div>';
     }
