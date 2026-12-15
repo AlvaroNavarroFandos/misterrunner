@@ -49734,18 +49734,45 @@
         }
 
         function _rdAidBuildRowHTML(aid, idx) {
-            var kmStr = aid.km.toFixed(1);
-            var pillsHtml = aid.types.map(_rdAidBuildPillHTML).join('');
+            // [p425.178] Reemplaza render fragmentado (chips por tipo) por tarjeta
+            // UNIFICADA tipo "avituallamiento" = gel + sal + isotónico/agua en el
+            // mismo evento. Álvaro: "muy visual y que no haya lio al mirar, gel+sal
+            // con isotonica y agua en el avituallamiento x (auto+manuales con los
+            // reales en la carrera)". Cada aid pasa a representar UN evento real
+            // de abastecimiento; tipos individuales quedan como legacy (aid.types)
+            // pero NO se usan en el render. Nuevos campos opcionales: aid.isAuto
+            // (boolean), aid.liquidMl (int ml por sorbo).
+            var kmStr = (aid.km % 1 === 0) ? aid.km.toFixed(0) : aid.km.toFixed(1);
+            var atSec = aid.atSec || 0;
+            var atTxt = '';
+            if (atSec > 0) {
+                var _h = Math.floor(atSec / 3600);
+                var _m = Math.round((atSec % 3600) / 60);
+                atTxt = _h > 0 ? (_h + 'h' + String(_m).padStart(2,'0')) : (_m + 'min');
+            }
+            var isAuto = !!aid.isAuto;
+            var liquidMl = aid.liquidMl || 300;
+            var badge = isAuto
+                ? '<span class="rd-aid-badge auto">AUTO</span>'
+                : '<span class="rd-aid-badge manual">MANUAL</span>';
             var noteHtml = aid.note ? '<div class="rd-aid-note">' + _rdAidEscape(aid.note) + '</div>' : '';
-            var pillsClass = aid.note ? 'rd-aid-pills with-note' : 'rd-aid-pills';
-            // [p97] Row con solo agua → clase only-water (opacity .62 vía CSS)
-            var onlyWater = (aid.types.length === 1 && aid.types[0] === 'water');
-            var rowClass = 'rd-aid-row' + (onlyWater ? ' only-water' : '');
+            // Icons fila (gel + sal + líquido) siempre juntos; reemplazables en el modal
+            var iconsHtml = ''
+                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#f59e0b;">🧃</span>Gel</span>'
+                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#60a5fa;">🧂</span>Sales</span>'
+                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#06b6d4;">💧</span>' + liquidMl + ' ml</span>';
             return ''
-                + '<div class="' + rowClass + '" onclick="window._rdAidOpenModal && window._rdAidOpenModal(' + idx + ')">'
-                +   '<div class="rd-aid-km">' + kmStr + '<small>KM</small></div>'
+                + '<div class="rd-aid-row-v2' + (isAuto ? ' is-auto' : ' is-manual') + '" onclick="window._rdAidOpenModal && window._rdAidOpenModal(' + idx + ')">'
+                +   '<div class="rd-aid-km-col">'
+                +     '<div class="rd-aid-km-big">' + kmStr + '<small>KM</small></div>'
+                +     (atTxt ? '<div class="rd-aid-km-time">~' + atTxt + '</div>' : '')
+                +   '</div>'
                 +   '<div class="rd-aid-content">'
-                +     '<div class="' + pillsClass + '">' + pillsHtml + '</div>'
+                +     '<div class="rd-aid-top-row">'
+                +       '<span class="rd-aid-title-lite">Avituallamiento</span>'
+                +       badge
+                +     '</div>'
+                +     '<div class="rd-aid-ux-chips">' + iconsHtml + '</div>'
                 +     noteHtml
                 +   '</div>'
                 +   '<div class="rd-aid-actions">'
@@ -49755,6 +49782,47 @@
                 +   '</div>'
                 + '</div>';
         }
+
+        // [p425.178] Auto-generar timeline de avituallamientos equidistantes.
+        // Álvaro: "gel+sal con isotonica y agua en el avituallamiento x (auto+manuales)".
+        // Target carbs/sodio por hora según literatura (Jeukendrup, Burke):
+        //   60-90g carbs/h (típico 25g/gel) → 2-3 geles/h
+        //   500-700mg sodio/h (típico 200mg/cápsula) → 2-3 sales/h
+        //   400-800ml líquido/h adaptado a peso + clima
+        // Simplificación operativa: un avituallamiento cada ~40min (= 1 gel + 1 sal +
+        // 300-400ml isotónico/agua). Esto da 60g carbs/h y 300mg sodio/h; si hace
+        // calor o sudas más, el user puede añadir manuales extra con los km reales
+        // de la carrera. Para 3h12 maratón: 42.2km/193min ≈ 1 cada 9km → 5-6 eventos.
+        function _rdGenerateAutoAids(weightKg, goalSecs, raceDistKm) {
+            if (!goalSecs || !raceDistKm || goalSecs <= 0 || raceDistKm <= 0) return [];
+            var durMin = goalSecs / 60;
+            if (durMin < 60) return []; // sub-hora: no necesita estrategia
+            var spacingMin = 40; // intervalo pivote
+            // Número de eventos: primero cae a 30-45min, último a 20-40min del final.
+            var nEvents = Math.max(1, Math.floor((durMin - 20) / spacingMin));
+            if (nEvents > 8) nEvents = 8; // cap defensivo
+            var out = [];
+            var paceSecPerKm = goalSecs / raceDistKm;
+            var liquidPerEvent = 300; // ml base; ajustable arriba si peso >80kg
+            if (weightKg && weightKg > 80) liquidPerEvent = 350;
+            if (weightKg && weightKg > 90) liquidPerEvent = 400;
+            for (var i = 1; i <= nEvents; i++) {
+                var atSec = Math.round(i * spacingMin * 60);
+                if (atSec > goalSecs - 20 * 60) break; // cap 20min antes del fin
+                var km = Math.round((atSec / paceSecPerKm) * 10) / 10;
+                if (km <= 0 || km >= raceDistKm) continue;
+                out.push({
+                    km: km,
+                    atSec: atSec,
+                    isAuto: true,
+                    liquidMl: liquidPerEvent,
+                    types: ['gel','salt','water'], // legacy compat
+                    note: ''
+                });
+            }
+            return out;
+        }
+        window._rdGenerateAutoAids = _rdGenerateAutoAids;
 
         function _rdAidEscape(s) {
             return String(s || '').replace(/[&<>"']/g, function(c){
@@ -50900,6 +50968,46 @@
         // ═════════════════════════════════════════════════════════════════════
         // p97 · Modal Generar estrategia · handlers
         // ═════════════════════════════════════════════════════════════════════
+        // [p425.178] Auto-rellenar aids desde peso + tiempo objetivo + distancia.
+        // Añade sólo los AUTO (no pisa manuales existentes). Si ya hay auto previos,
+        // los sustituye. Preserva manuales (isAuto!=true) tal cual.
+        window._rdAutoFillAids = function() {
+            var strategy = _rdGetStrategy() || {};
+            var weightKg = (strategy.weightKg != null) ? strategy.weightKg
+                         : (window.profileData && window.profileData.weight != null ? window.profileData.weight : null);
+            if (!weightKg) {
+                if (window.fxToast) window.fxToast('Añade tu peso en Editar detalles para auto-generar la estrategia', { variant:'warn', duration:4500 });
+                else alert('Añade tu peso en Editar detalles para auto-generar la estrategia');
+                return;
+            }
+            var goalSecs = _rdGetTargetSecs();
+            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
+            if (!totalKm) {
+                // Fallback: usar distancia del plan activo
+                var ap = _rdGetActivePlan();
+                if (ap) {
+                    var pd = String(ap.planDist || '').toLowerCase();
+                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
+                    else if (pd === 'half') totalKm = 21.097;
+                    else if (pd === '10k') totalKm = 10;
+                }
+            }
+            if (!goalSecs || !totalKm) {
+                if (window.fxToast) window.fxToast('Faltan datos para generar (objetivo o distancia)', { variant:'warn', duration:3500 });
+                return;
+            }
+            var autoAids = _rdGenerateAutoAids(weightKg, goalSecs, totalKm);
+            // Preservar manuales
+            var current = _rdAidGetList();
+            var manuals = current.filter(function(a){ return !a.isAuto; });
+            var merged = autoAids.concat(manuals);
+            merged.sort(function(a,b){ return a.km - b.km; });
+            _rdAidSaveList(merged);
+            if (typeof window._rdAidRender === 'function') window._rdAidRender();
+            if (typeof window._rdAidRenderChartMarkers === 'function') window._rdAidRenderChartMarkers();
+            if (window.fxToast) window.fxToast('Estrategia auto generada: ' + autoAids.length + ' avituallamientos', { variant:'success', duration:3500 });
+        };
+
         window._rdAidOpenGenerate = function() {
             _rdEnsurePortal('rd-aid-generate-modal');
             var strategy = _rdGetStrategy();
@@ -51556,6 +51664,13 @@
             document.getElementById('rd-in-date').value = info.date || (ap && ap.raceDate) || '';
             document.getElementById('rd-in-time').value = info.startTime || '';
             document.getElementById('rd-in-city').value = (info.location && info.location.name) || '';
+            // [p425.178] Peso: priorizar strategy.weightKg, fallback a profileData.weight
+            var _weightEl = document.getElementById('rd-in-weight');
+            if (_weightEl) {
+                var _wPref = (strategy.weightKg != null) ? strategy.weightKg
+                           : (window.profileData && window.profileData.weight != null ? window.profileData.weight : '');
+                _weightEl.value = (_wPref !== '' && _wPref != null) ? String(_wPref) : '';
+            }
 
             var modal = document.getElementById('raceday-edit-modal');
             if (modal) modal.classList.add('show');
@@ -51571,12 +51686,17 @@
             var date = document.getElementById('rd-in-date').value.trim();
             var startTime = document.getElementById('rd-in-time').value.trim();
             var city = document.getElementById('rd-in-city').value.trim();
+            // [p425.178] Peso para auto-generar estrategia nutricional
+            var _wInput = document.getElementById('rd-in-weight');
+            var _wVal = _wInput ? parseFloat(_wInput.value) : NaN;
+            var weightKg = (!isNaN(_wVal) && _wVal >= 40 && _wVal <= 150) ? _wVal : null;
 
             var strategy = _rdGetStrategy() || {};
             if (!strategy.raceInfo) strategy.raceInfo = {};
             strategy.raceInfo.name = name;
             strategy.raceInfo.date = date;
             strategy.raceInfo.startTime = startTime;
+            if (weightKg != null) strategy.weightKg = weightKg;
 
             // [p101 · Fase 3] Preservar lat/lon si la ciudad NO cambió. Si cambió
             // o no había lat, disparar geocoding async con _mrForwardGeocode y
