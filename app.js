@@ -49734,14 +49734,9 @@
         }
 
         function _rdAidBuildRowHTML(aid, idx) {
-            // [p425.178] Reemplaza render fragmentado (chips por tipo) por tarjeta
-            // UNIFICADA tipo "avituallamiento" = gel + sal + isotónico/agua en el
-            // mismo evento. Álvaro: "muy visual y que no haya lio al mirar, gel+sal
-            // con isotonica y agua en el avituallamiento x (auto+manuales con los
-            // reales en la carrera)". Cada aid pasa a representar UN evento real
-            // de abastecimiento; tipos individuales quedan como legacy (aid.types)
-            // pero NO se usan en el render. Nuevos campos opcionales: aid.isAuto
-            // (boolean), aid.liquidMl (int ml por sorbo).
+            // [p425.180] Fila COMPACTA. Álvaro: "muy visual y compacto".
+            // Formato: KM · tiempo | etiqueta corta (Agua / Completo / Completo cafeína)
+            // + chips mini a la derecha. Sin "Avituallamiento" + badge grandes.
             var kmStr = (aid.km % 1 === 0) ? aid.km.toFixed(0) : aid.km.toFixed(1);
             var atSec = aid.atSec || 0;
             var atTxt = '';
@@ -49750,79 +49745,218 @@
                 var _m = Math.round((atSec % 3600) / 60);
                 atTxt = _h > 0 ? (_h + 'h' + String(_m).padStart(2,'0')) : (_m + 'min');
             }
-            var isAuto = !!aid.isAuto;
+            var hasPlan = !!aid._hasPlan;
+            var hasGel = !!aid.hasGel;
+            var hasSalt = !!aid.hasSalt;
+            var isCaffeine = !!aid.gelCaffeine;
             var liquidMl = aid.liquidMl || 300;
-            var badge = isAuto
-                ? '<span class="rd-aid-badge auto">AUTO</span>'
-                : '<span class="rd-aid-badge manual">MANUAL</span>';
-            var noteHtml = aid.note ? '<div class="rd-aid-note">' + _rdAidEscape(aid.note) + '</div>' : '';
-            // Icons fila (gel + sal + líquido) siempre juntos; reemplazables en el modal
-            var iconsHtml = ''
-                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#f59e0b;">🧃</span>Gel</span>'
-                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#60a5fa;">🧂</span>Sales</span>'
-                + '<span class="rd-aid-ux-chip"><span class="rd-aid-ux-ic" style="background:#06b6d4;">💧</span>' + liquidMl + ' ml</span>';
+            // Etiqueta corta
+            var shortLabel, shortColor, shortBg;
+            if (!hasPlan) {
+                shortLabel = 'Pendiente'; shortColor = '#06b6d4'; shortBg = 'rgba(6,182,212,.12)';
+            } else if (!hasGel && !hasSalt) {
+                shortLabel = 'Solo agua'; shortColor = '#06b6d4'; shortBg = 'rgba(6,182,212,.12)';
+            } else if (isCaffeine) {
+                shortLabel = 'Completo + cafeína'; shortColor = '#a855f7'; shortBg = 'rgba(168,85,247,.14)';
+            } else {
+                shortLabel = 'Completo'; shortColor = '#c9a84c'; shortBg = 'rgba(201,168,76,.14)';
+            }
+            // Chips mini: solo iconos, sin texto, apretados
+            var miniChips = '';
+            if (hasGel) miniChips += '<span class="rd-aid-mini-chip" title="Gel' + (isCaffeine ? ' con cafeína' : '') + '">' + (isCaffeine ? '⚡' : '🧃') + '</span>';
+            if (hasSalt) miniChips += '<span class="rd-aid-mini-chip" title="Cápsula sales">🧂</span>';
+            miniChips += '<span class="rd-aid-mini-chip" title="' + liquidMl + ' ml líquido">💧</span>';
+            var noteHtml = aid.note ? '<div class="rd-aid-note-c">' + _rdAidEscape(aid.note) + '</div>' : '';
             return ''
-                + '<div class="rd-aid-row-v2' + (isAuto ? ' is-auto' : ' is-manual') + '" onclick="window._rdAidOpenModal && window._rdAidOpenModal(' + idx + ')">'
-                +   '<div class="rd-aid-km-col">'
-                +     '<div class="rd-aid-km-big">' + kmStr + '<small>KM</small></div>'
-                +     (atTxt ? '<div class="rd-aid-km-time">~' + atTxt + '</div>' : '')
-                +   '</div>'
-                +   '<div class="rd-aid-content">'
-                +     '<div class="rd-aid-top-row">'
-                +       '<span class="rd-aid-title-lite">Avituallamiento</span>'
-                +       badge
-                +     '</div>'
-                +     '<div class="rd-aid-ux-chips">' + iconsHtml + '</div>'
-                +     noteHtml
-                +   '</div>'
-                +   '<div class="rd-aid-actions">'
-                +     '<button type="button" aria-label="Eliminar" onclick="event.stopPropagation();window._rdAidDelete && window._rdAidDelete(' + idx + ')">'
-                +       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-                +     '</button>'
-                +   '</div>'
+                + '<div class="rd-aid-row-c' + (hasPlan ? (hasGel ? (isCaffeine ? ' is-caf' : ' is-full') : ' is-water') : ' is-pending') + '" onclick="window._rdAidOpenModal && window._rdAidOpenModal(' + idx + ')">'
+                +   '<div class="rd-aid-c-km">' + kmStr + '<small>km' + (atTxt ? ' · ' + atTxt : '') + '</small></div>'
+                +   '<div class="rd-aid-c-label" style="background:' + shortBg + ';color:' + shortColor + ';">' + shortLabel + '</div>'
+                +   '<div class="rd-aid-c-chips">' + miniChips + '</div>'
+                +   noteHtml
+                +   '<button type="button" class="rd-aid-c-del" aria-label="Eliminar" onclick="event.stopPropagation();window._rdAidDelete && window._rdAidDelete(' + idx + ')">×</button>'
                 + '</div>';
         }
 
-        // [p425.178] Auto-generar timeline de avituallamientos equidistantes.
-        // Álvaro: "gel+sal con isotonica y agua en el avituallamiento x (auto+manuales)".
-        // Target carbs/sodio por hora según literatura (Jeukendrup, Burke):
-        //   60-90g carbs/h (típico 25g/gel) → 2-3 geles/h
-        //   500-700mg sodio/h (típico 200mg/cápsula) → 2-3 sales/h
-        //   400-800ml líquido/h adaptado a peso + clima
-        // Simplificación operativa: un avituallamiento cada ~40min (= 1 gel + 1 sal +
-        // 300-400ml isotónico/agua). Esto da 60g carbs/h y 300mg sodio/h; si hace
-        // calor o sudas más, el user puede añadir manuales extra con los km reales
-        // de la carrera. Para 3h12 maratón: 42.2km/193min ≈ 1 cada 9km → 5-6 eventos.
-        function _rdGenerateAutoAids(weightKg, goalSecs, raceDistKm) {
-            if (!goalSecs || !raceDistKm || goalSecs <= 0 || raceDistKm <= 0) return [];
-            var durMin = goalSecs / 60;
-            if (durMin < 60) return []; // sub-hora: no necesita estrategia
-            var spacingMin = 40; // intervalo pivote
-            // Número de eventos: primero cae a 30-45min, último a 20-40min del final.
-            var nEvents = Math.max(1, Math.floor((durMin - 20) / spacingMin));
-            if (nEvents > 8) nEvents = 8; // cap defensivo
-            var out = [];
-            var paceSecPerKm = goalSecs / raceDistKm;
-            var liquidPerEvent = 300; // ml base; ajustable arriba si peso >80kg
-            if (weightKg && weightKg > 80) liquidPerEvent = 350;
-            if (weightKg && weightKg > 90) liquidPerEvent = 400;
-            for (var i = 1; i <= nEvents; i++) {
-                var atSec = Math.round(i * spacingMin * 60);
-                if (atSec > goalSecs - 20 * 60) break; // cap 20min antes del fin
-                var km = Math.round((atSec / paceSecPerKm) * 10) / 10;
-                if (km <= 0 || km >= raceDistKm) continue;
-                out.push({
-                    km: km,
-                    atSec: atSec,
-                    isAuto: true,
-                    liquidMl: liquidPerEvent,
-                    types: ['gel','salt','water'], // legacy compat
-                    note: ''
-                });
-            }
-            return out;
+        // [p425.180] Summary card: resumen de LO QUE LLEVAR el día de la carrera.
+        // Alvaro: "un bloque con el resumen de los geles con y sin cafeina y sales
+        // que tengo que llevar". Se inyecta ARRIBA del listado si existe
+        // strategy.nutritionSummary (es decir, tras Calcular estrategia).
+        function _rdBuildNutriSummaryHTML() {
+            var strategy = _rdGetStrategy() || {};
+            var s = strategy.nutritionSummary;
+            if (!s) return '';
+            var totalGels = (s.gelsNormal || 0) + (s.gelsCaffeine || 0);
+            return ''
+                + '<div class="rd-nutri-sum">'
+                +   '<div class="rd-nutri-sum-hdr">'
+                +     '<span class="rd-nutri-sum-icon">📦</span>'
+                +     '<span class="rd-nutri-sum-title">Lo que llevas</span>'
+                +     '<span class="rd-nutri-sum-sub">' + s.carbsPerHour + 'g carbs/h · ' + s.sodiumPerHour + 'mg sodio/h</span>'
+                +   '</div>'
+                +   '<div class="rd-nutri-sum-grid">'
+                +     '<div class="rd-nutri-sum-cell">'
+                +       '<div class="rd-nutri-sum-ic">🧃</div>'
+                +       '<div class="rd-nutri-sum-n">' + (s.gelsNormal || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-lbl">Geles normales</div>'
+                +     '</div>'
+                +     '<div class="rd-nutri-sum-cell">'
+                +       '<div class="rd-nutri-sum-ic">⚡</div>'
+                +       '<div class="rd-nutri-sum-n">' + (s.gelsCaffeine || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-lbl">Geles cafeína</div>'
+                +     '</div>'
+                +     '<div class="rd-nutri-sum-cell">'
+                +       '<div class="rd-nutri-sum-ic">🧂</div>'
+                +       '<div class="rd-nutri-sum-n">' + (s.salts || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-lbl">Cápsulas sal</div>'
+                +     '</div>'
+                +   '</div>'
+                +   '<div class="rd-nutri-sum-foot">Primer gel a partir del km ' + s.firstGelKm + ' · ' + s.liquidMlPerEvent + ' ml líquido por punto</div>'
+                + '</div>';
         }
-        window._rdGenerateAutoAids = _rdGenerateAutoAids;
+        window._rdBuildNutriSummaryHTML = _rdBuildNutriSummaryHTML;
+
+        // [p425.179] CALCULAR ESTRATEGIA NUTRICIONAL sobre aids YA EXISTENTES
+        // (el user ha metido los km reales de los avituallamientos de la carrera).
+        // Álvaro: "no entiendo lo de regenerar auto, estaria guay un boton de
+        // simulacion automatica que sabe mas o menos cada cuanto o cuando hay
+        // avituallamientos y generar estrategia, para la maraton de sevilla
+        // obviamente los metere manual y generare estrategia".
+        // Algoritmo (literatura Jeukendrup/Burke):
+        //   Target carbs: 60g/h × duración → N geles (25g/gel típico)
+        //   Target sodio: 500mg/h × duración → N sales (200mg/cápsula típico)
+        //   Spacing mínimo entre geles: 30-40 min
+        //   Spacing mínimo entre sales: 40-50 min (una menos agresiva)
+        //   Primer aid >=15min desde inicio NO gel (estómago aún se ajusta)
+        //   Último aid >=20min hasta el final NO gel (ya no da tiempo a absorber)
+        //   Entre ese rango, repartir geles greedy + sales greedy
+        //   Liquid: 300ml base, 350ml si peso>80kg, 400ml si >90kg
+        // [p425.180] Constantes de estrategia nutricional realista amateur.
+        // Alvaro: "8 geles y 8 sales es imposible no?". Correcto: literatura marca
+        // 60-90g carbs/h en élite; amateur sostenible es 40-50g/h (= ~2 geles/h).
+        // Sodio: 400mg/h cubre amateur con sudoración media; subir si hace calor.
+        // Primer gel a km >= FIRST_GEL_KM (fijo): hasta ahí solo agua para asentar
+        // estómago y evitar molestias GI. Alvaro: "hasta el 10 o si hay un poco
+        // antes 8 o algo asi no toca nada mas que agua todavia, eso hay que fijarlo".
+        // Cafeína: últimos N geles (la cafeína alcanza pico a 30-45min y activa
+        // SNC en el tramo duro). Dosis típica 50-100mg/gel.
+        var _RD_FIRST_GEL_KM = 10;       // hasta km 10 solo líquido
+        var _RD_CARBS_PER_HOUR = 50;      // g/h (amateur sostenible)
+        var _RD_GEL_CARBS = 25;           // g por gel
+        var _RD_SODIUM_PER_HOUR = 400;    // mg/h (amateur)
+        var _RD_SALT_MG = 200;            // mg por cápsula
+        var _RD_MIN_GEL_SPACING_MIN = 25; // separación mínima entre geles
+        var _RD_MIN_SALT_SPACING_MIN = 40;
+        var _RD_LAST_GEL_BEFORE_END_MIN = 25; // último gel al menos 25min antes del final
+        var _RD_CAFFEINE_LAST_N = 2;      // últimos N geles llevan cafeína
+
+        function _rdCalculateStrategy() {
+            var strategy = _rdGetStrategy() || {};
+            var weightKg = (strategy.weightKg != null) ? strategy.weightKg
+                         : (window.profileData && window.profileData.weight != null ? window.profileData.weight : null);
+            if (!weightKg) {
+                if (window.fxToast) window.fxToast('Añade tu peso en Editar detalles antes de calcular estrategia', { variant:'warn', duration:4500 });
+                else alert('Añade tu peso en Editar detalles antes de calcular estrategia');
+                return;
+            }
+            var goalSecs = _rdGetTargetSecs();
+            if (!goalSecs) {
+                if (window.fxToast) window.fxToast('Falta tiempo objetivo en el plan activo', { variant:'warn', duration:3500 });
+                return;
+            }
+            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
+            if (!totalKm) {
+                var ap = _rdGetActivePlan();
+                if (ap) {
+                    var pd = String(ap.planDist || '').toLowerCase();
+                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
+                    else if (pd === 'half') totalKm = 21.097;
+                    else if (pd === '10k') totalKm = 10;
+                }
+            }
+            var list = _rdAidGetList();
+            if (list.length === 0) {
+                if (window.fxToast) window.fxToast('Primero añade los avituallamientos manuales (km reales de la carrera)', { variant:'warn', duration:5000 });
+                else alert('Añade primero los km de los avituallamientos de tu carrera');
+                return;
+            }
+            // Targets AMATEUR realistas
+            var durHours = goalSecs / 3600;
+            var nGeles = Math.round(_RD_CARBS_PER_HOUR * durHours / _RD_GEL_CARBS);
+            var nSales = Math.round(_RD_SODIUM_PER_HOUR * durHours / _RD_SALT_MG);
+            // Primer gel adaptado a distancia: para 10K/HM no tiene sentido esperar a km 10
+            var firstGelKm = _RD_FIRST_GEL_KM;
+            if (totalKm < 15) firstGelKm = Math.max(3, totalKm * 0.35); // ~km 3.5 en 10K
+            else if (totalKm < 30) firstGelKm = 8;  // HM
+            // Liquid por peso
+            var liquidPerEvent = 300;
+            if (weightKg > 80) liquidPerEvent = 350;
+            if (weightKg > 90) liquidPerEvent = 400;
+            var paceSecPerKm = totalKm > 0 ? (goalSecs / totalKm) : 0;
+            // Enriquecer aids
+            list.forEach(function(a) {
+                a.atSec = Math.round(a.km * paceSecPerKm);
+                a.liquidMl = liquidPerEvent;
+                a.hasGel = false;
+                a.hasSalt = false;
+                a.gelCaffeine = false;
+                a._hasPlan = true;
+            });
+            // Ventana útil para geles
+            var winMaxSec = goalSecs - _RD_LAST_GEL_BEFORE_END_MIN * 60;
+            var usable = list.filter(function(a) {
+                return a.km >= firstGelKm && a.atSec <= winMaxSec;
+            });
+            // Repartir geles con spacing mínimo
+            var MIN_GEL = _RD_MIN_GEL_SPACING_MIN * 60;
+            var MIN_SALT = _RD_MIN_SALT_SPACING_MIN * 60;
+            var lastGelSec = -Infinity;
+            var gelAids = [];
+            for (var i = 0; i < usable.length && gelAids.length < nGeles; i++) {
+                if (usable[i].atSec - lastGelSec >= MIN_GEL) {
+                    usable[i].hasGel = true;
+                    lastGelSec = usable[i].atSec;
+                    gelAids.push(usable[i]);
+                }
+            }
+            // Marcar los últimos N geles como CAFEÍNA
+            var nCafe = Math.min(_RD_CAFFEINE_LAST_N, gelAids.length);
+            for (var c = gelAids.length - nCafe; c < gelAids.length; c++) {
+                if (c >= 0) gelAids[c].gelCaffeine = true;
+            }
+            // Repartir sales (priorizar aids con gel para simplificar logística)
+            var lastSaltSec = -Infinity;
+            var saltsPlaced = 0;
+            for (var j = 0; j < usable.length && saltsPlaced < nSales; j++) {
+                if (usable[j].hasGel && usable[j].atSec - lastSaltSec >= MIN_SALT) {
+                    usable[j].hasSalt = true;
+                    lastSaltSec = usable[j].atSec;
+                    saltsPlaced++;
+                }
+            }
+            for (var k = 0; k < usable.length && saltsPlaced < nSales; k++) {
+                if (!usable[k].hasSalt && usable[k].atSec - lastSaltSec >= MIN_SALT) {
+                    usable[k].hasSalt = true;
+                    lastSaltSec = usable[k].atSec;
+                    saltsPlaced++;
+                }
+            }
+            // Guardar resumen en strategy para mostrarlo en el summary card
+            strategy.nutritionSummary = {
+                gelsNormal: gelAids.length - nCafe,
+                gelsCaffeine: nCafe,
+                salts: saltsPlaced,
+                liquidMlPerEvent: liquidPerEvent,
+                firstGelKm: firstGelKm,
+                carbsPerHour: _RD_CARBS_PER_HOUR,
+                sodiumPerHour: _RD_SODIUM_PER_HOUR
+            };
+            _rdSaveToStorage(strategy);
+            _rdAidSaveList(list);
+            if (typeof window._rdAidRender === 'function') window._rdAidRender();
+            if (typeof window._rdAidRenderChartMarkers === 'function') window._rdAidRenderChartMarkers();
+            if (window.fxToast) window.fxToast('Estrategia: ' + (gelAids.length - nCafe) + ' geles normales · ' + nCafe + ' con cafeína · ' + saltsPlaced + ' sales', { variant:'success', duration:4500 });
+        }
+        window._rdCalculateStrategy = _rdCalculateStrategy;
 
         function _rdAidEscape(s) {
             return String(s || '').replace(/[&<>"']/g, function(c){
@@ -50770,7 +50904,9 @@
             // Lista (solo se pinta si hay aids)
             var listEl = document.getElementById('rd-aid-list');
             if (listEl && count > 0) {
-                listEl.innerHTML = list.map(_rdAidBuildRowHTML).join('');
+                // [p425.180] Summary card ARRIBA si Calcular estrategia ya pasó
+                var summaryHtml = (typeof _rdBuildNutriSummaryHTML === 'function') ? _rdBuildNutriSummaryHTML() : '';
+                listEl.innerHTML = summaryHtml + list.map(_rdAidBuildRowHTML).join('');
             }
         };
 
@@ -50968,46 +51104,6 @@
         // ═════════════════════════════════════════════════════════════════════
         // p97 · Modal Generar estrategia · handlers
         // ═════════════════════════════════════════════════════════════════════
-        // [p425.178] Auto-rellenar aids desde peso + tiempo objetivo + distancia.
-        // Añade sólo los AUTO (no pisa manuales existentes). Si ya hay auto previos,
-        // los sustituye. Preserva manuales (isAuto!=true) tal cual.
-        window._rdAutoFillAids = function() {
-            var strategy = _rdGetStrategy() || {};
-            var weightKg = (strategy.weightKg != null) ? strategy.weightKg
-                         : (window.profileData && window.profileData.weight != null ? window.profileData.weight : null);
-            if (!weightKg) {
-                if (window.fxToast) window.fxToast('Añade tu peso en Editar detalles para auto-generar la estrategia', { variant:'warn', duration:4500 });
-                else alert('Añade tu peso en Editar detalles para auto-generar la estrategia');
-                return;
-            }
-            var goalSecs = _rdGetTargetSecs();
-            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
-            if (!totalKm) {
-                // Fallback: usar distancia del plan activo
-                var ap = _rdGetActivePlan();
-                if (ap) {
-                    var pd = String(ap.planDist || '').toLowerCase();
-                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
-                    else if (pd === 'half') totalKm = 21.097;
-                    else if (pd === '10k') totalKm = 10;
-                }
-            }
-            if (!goalSecs || !totalKm) {
-                if (window.fxToast) window.fxToast('Faltan datos para generar (objetivo o distancia)', { variant:'warn', duration:3500 });
-                return;
-            }
-            var autoAids = _rdGenerateAutoAids(weightKg, goalSecs, totalKm);
-            // Preservar manuales
-            var current = _rdAidGetList();
-            var manuals = current.filter(function(a){ return !a.isAuto; });
-            var merged = autoAids.concat(manuals);
-            merged.sort(function(a,b){ return a.km - b.km; });
-            _rdAidSaveList(merged);
-            if (typeof window._rdAidRender === 'function') window._rdAidRender();
-            if (typeof window._rdAidRenderChartMarkers === 'function') window._rdAidRenderChartMarkers();
-            if (window.fxToast) window.fxToast('Estrategia auto generada: ' + autoAids.length + ' avituallamientos', { variant:'success', duration:3500 });
-        };
-
         window._rdAidOpenGenerate = function() {
             _rdEnsurePortal('rd-aid-generate-modal');
             var strategy = _rdGetStrategy();
