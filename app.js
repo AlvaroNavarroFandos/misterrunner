@@ -35361,8 +35361,22 @@
         // tras la detección de baseline del atleta (skip base parcial o completo).
         let baseW  = Math.max(2, Math.round(periodWeeks*0.38));
         let buildW = Math.max(2, Math.round(periodWeeks*0.32));
-        const peakW  = Math.max(1, Math.round(periodWeeks*0.16));
-        const taperW = Math.max(1, periodWeeks - baseW - buildW - peakW);
+        let peakW  = Math.max(1, Math.round(periodWeeks*0.16));
+        let taperW = Math.max(1, periodWeeks - baseW - buildW - peakW);
+        // [v2.30.1-p425.177] CAP TAPER a 2 semanas máximo. Alvaro: "taper hay que
+        // bloquearlo para que nunca haya 3 semanas de taper solo 2 siempre".
+        // Filosofía: para amateur serio, 2 semanas de taper son el sweet spot
+        // entre frescura y mantener fitness. 3+ semanas = pérdida de condición
+        // sin ganancia proporcional de frescura. El exceso se transfiere a
+        // PEAK (fase que mejor aprovecha ese volumen alto de calidad).
+        // Aplicable a planes largos (marathon XL 28 sem, HM 20 sem) que por
+        // formula 0.38/0.32/0.16 podrían dar 3-4 semanas de taper.
+        if (taperW > 2) {
+            var _taperExcess = taperW - 2;
+            peakW += _taperExcess;
+            taperW = 2;
+            console.log('[MR][taper-cap] transferidas ' + _taperExcess + ' sem de taper → peak (peakW=' + peakW + ', taperW=2)');
+        }
 
         // ─── [v5.2 GAP 7 + v2.30.1-p425.122] Toggle manual + detección baseline ───
         // Si el user marcó el checkbox "Ya tengo base aerobica", bypassear
@@ -35510,20 +35524,27 @@
                     // para hacerlo menos monotono, al final sino los 5 dias es entreno
                     // suave y se hace un poco aburrido".
                     if (wasSeries) {
-                        const _chispaTotalKm = Math.max(8, Math.min(12, newDist));
-                        const _wuKm = Math.max(4, _chispaTotalKm - 2 /*MP*/ - 0.8 /*rec*/ - 1 /*CD*/);
+                        // [v2.30.1-p425.177] SHARPENER PRE-RACE subido 2×1km → 2×2km MP.
+                        // Alvaro: "subelo un poco como ultimo dia de calidad 10 antes
+                        // del maraton". 4km de MP (antes 2km) es el último estímulo
+                        // específico razonable para amateur sub-3h12: suficiente para
+                        // "recordar el ritmo" sin dejar fatiga residual. Total sesión
+                        // ~10-12km (antes 8-12). WU 4km + 2×2km MP (4km) + 2×0.4rec
+                        // (0.8km) + 1km CD = 9.8km mínimo.
+                        const _chispaTotalKm = Math.max(10, Math.min(14, newDist));
+                        const _wuKm = Math.max(4, _chispaTotalKm - 4 /*MP 2×2km*/ - 0.8 /*rec 2×400m*/ - 1 /*CD*/);
                         return Object.assign({}, s, {
                             dist: Math.round(_chispaTotalKm),
                             type: 'series',
                             pace: paces.marathon,
-                            desc: 'Descarga con chispa · ' + Math.round(_chispaTotalKm) + 'km · 2×1km @ MP rec 2\'',
+                            desc: 'Último día calidad pre-race · ' + Math.round(_chispaTotalKm) + 'km · 2×2km @ MP rec 2\'',
                             blocks: [
                                 { label:'Calentamiento', detail: _wuKm + 'km easy · ' + easyRange(paces) + '/km', color:'#60a5fa', km:_wuKm },
-                                { label:'Mini-bloque MP 2×1km',
-                                  detail: 'Ritmo Maratón · rec 2\' easy · chispa de calidad descarga',
+                                { label:'Mini-bloque MP 2×2km',
+                                  detail: 'Ritmo Maratón · rec 2\' easy · último estímulo específico antes del taper final',
                                   color:'#c9a84c', km:0, repeat:2,
                                   reps:[
-                                    { label:'1km @ MP', detail: marathonRange(paces) + '/km · ritmo objetivo', color:'#c9a84c', km:1, _rampMP:paces.marathon },
+                                    { label:'2km @ MP', detail: marathonRange(paces) + '/km · ritmo objetivo', color:'#c9a84c', km:2, _rampMP:paces.marathon },
                                     { label:'Recuperación 2\'', detail:'trote easy · ≈ 400m', color:'#60a5fa', km:0.4 }
                                   ]
                                 },
