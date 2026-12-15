@@ -35640,6 +35640,69 @@
             }
         } catch (_) { /* best-effort: nunca romper la generacion del plan */ }
 
+        // [v2.30.1-p425.176] POSTPROCESO EXTRA VOLUMEN
+        // Alvaro: "entrenando para maraton 5 dias/semana crees que deberia aumentar
+        // el volumen de los km semanales?... podriamos poner un toggle de volumen km
+        // normal, volumen km extra que por ejemplo al seleccionar volumen km normal
+        // se queden todos los planes exactamente como ahora y si seleccionamos extra
+        // los easy y el recovery sean mas largos y asi metemos 10-12km mas a la
+        // semana sin hacer cosas raras... en peak no creo que haya que subir mucho
+        // los km porque ahi si que llegan a 85-90 pero 65-70 semanales si quiero
+        // seguir mejorando igual se queda corto".
+        // Toggle binario con escalado automático según km de la semana (NO toca peak):
+        //   <75 km → +12  (base/build temprano)
+        //   75-82 → +8    (build medio)
+        //   82-88 → +4    (build tardío)
+        //   >88   → 0     (peak intacto, filosofía élite)
+        // Deload/taper/race week siempre 0 (sagrados).
+        // Reparto: los km extra se dividen entre sesiones type==='easy' y 'recovery'.
+        try {
+            var _extraVolume = false;
+            try {
+                var _evEl = document.getElementById('plan-extra-volume');
+                _extraVolume = !!(_evEl && _evEl.checked);
+            } catch(_){}
+            if (_extraVolume && Array.isArray(weeks) && weeks.length) {
+                console.log('[MR][extra-vol] activado · aplicando escalado por semana');
+                for (var evi = 0; evi < weeks.length; evi++) {
+                    var evW = weeks[evi];
+                    if (!evW || !Array.isArray(evW.sessions)) continue;
+                    // Skips: deload, taper, race week
+                    if (evW.isDeload) continue;
+                    if (evW.phase === 'taper') continue;
+                    var _isRaceWeek = evW.sessions.some(function(s){ return s && s.type === 'race'; });
+                    if (_isRaceWeek) continue;
+                    // Escalado según km actual de la semana
+                    var _currKm = _weekKmSum(evW);
+                    var _delta = 0;
+                    if (_currKm < 75) _delta = 12;
+                    else if (_currKm < 82) _delta = 8;
+                    else if (_currKm < 88) _delta = 4;
+                    else _delta = 0;
+                    if (_delta === 0) continue;
+                    // Repartir entre easies y recovery
+                    var _easies = (evW.sessions || []).filter(function(s) {
+                        return s && (s.type === 'easy' || s.type === 'recovery') && s.dist > 0 && Array.isArray(s.blocks) && s.blocks.length >= 1;
+                    });
+                    if (_easies.length === 0) continue;
+                    var _perEasy = Math.ceil(_delta / _easies.length);
+                    _easies.forEach(function(s) {
+                        var _oldKm = s.dist;
+                        var _newKm = _oldKm + _perEasy;
+                        s.dist = _newKm;
+                        var _mainBlock = s.blocks.find(function(b){ return b && b.km && b.km >= _oldKm * 0.5; }) || s.blocks[0];
+                        if (_mainBlock && typeof _mainBlock.km === 'number') {
+                            _mainBlock.km = _mainBlock.km + _perEasy;
+                        }
+                        if (typeof s.desc === 'string') {
+                            s.desc = s.desc.replace(new RegExp('\\b' + _oldKm + 'km\\b'), _newKm + 'km');
+                        }
+                    });
+                    console.log('[MR][extra-vol] sem ' + (evi+1) + ' · ' + _currKm + '→' + (_currKm+_delta) + ' km (+' + _delta + ' en ' + _easies.length + ' easies/recovery)');
+                }
+            }
+        } catch(e) { console.warn('[MR][extra-vol]:', e); }
+
         // Race day session
         const raceDateStr=localDateStr(raceDate);
         const lastWeek=weeks[weeks.length-1];
