@@ -49786,12 +49786,13 @@
             var s = strategy.nutritionSummary;
             if (!s) return '';
             var totalGels = (s.gelsNormal || 0) + (s.gelsCaffeine || 0);
+            var gelCarbsLabel = s.gelCarbs ? (s.gelCarbs + 'g/gel Prozis') : '';
             return ''
                 + '<div class="rd-nutri-sum">'
                 +   '<div class="rd-nutri-sum-hdr">'
                 +     '<span class="rd-nutri-sum-icon">📦</span>'
                 +     '<span class="rd-nutri-sum-title">Lo que llevas</span>'
-                +     '<span class="rd-nutri-sum-sub">' + s.carbsPerHour + 'g carbs/h · ' + s.sodiumPerHour + 'mg sodio/h</span>'
+                +     '<span class="rd-nutri-sum-sub">' + s.carbsPerHour + 'g carbs/h' + (gelCarbsLabel ? ' · ' + gelCarbsLabel : '') + '</span>'
                 +   '</div>'
                 +   '<div class="rd-nutri-sum-grid">'
                 +     '<div class="rd-nutri-sum-cell">'
@@ -49810,7 +49811,7 @@
                 +       '<div class="rd-nutri-sum-lbl">Cápsulas sal</div>'
                 +     '</div>'
                 +   '</div>'
-                +   '<div class="rd-nutri-sum-foot">Primer gel a partir del km ' + s.firstGelKm + ' · ' + s.liquidMlPerEvent + ' ml líquido por punto</div>'
+                +   '<div class="rd-nutri-sum-foot">Gel y sal SIEMPRE juntos · Primer completo a partir del km ' + s.firstGelKm + ' · ' + s.liquidMlPerEvent + ' ml agua en TODOS los puntos</div>'
                 + '</div>';
         }
         window._rdBuildNutriSummaryHTML = _rdBuildNutriSummaryHTML;
@@ -49830,24 +49831,19 @@
         //   Último aid >=20min hasta el final NO gel (ya no da tiempo a absorber)
         //   Entre ese rango, repartir geles greedy + sales greedy
         //   Liquid: 300ml base, 350ml si peso>80kg, 400ml si >90kg
-        // [p425.180] Constantes de estrategia nutricional realista amateur.
-        // Alvaro: "8 geles y 8 sales es imposible no?". Correcto: literatura marca
-        // 60-90g carbs/h en élite; amateur sostenible es 40-50g/h (= ~2 geles/h).
-        // Sodio: 400mg/h cubre amateur con sudoración media; subir si hace calor.
-        // Primer gel a km >= FIRST_GEL_KM (fijo): hasta ahí solo agua para asentar
-        // estómago y evitar molestias GI. Alvaro: "hasta el 10 o si hay un poco
-        // antes 8 o algo asi no toca nada mas que agua todavia, eso hay que fijarlo".
-        // Cafeína: últimos N geles (la cafeína alcanza pico a 30-45min y activa
-        // SNC en el tramo duro). Dosis típica 50-100mg/gel.
+        // [p425.181] Constantes nutrición amateur realista + Prozis 30g.
+        // Alvaro p180: "8 geles y 8 sales es imposible". Alvaro p181: "deberian
+        // ser 5-6 geles de 30g de carbohidratos de prozis lo que tendria que
+        // llevar, unos sin y otros con cafeina. Las sales igual que el total de
+        // geles hemos quedado. mejor todo es decir gel + sal y aparte agua en
+        // todos". Simplificación: cada punto "Completo" = gel + sal juntos
+        // (NUNCA separados). N sales = N geles por diseño.
         var _RD_FIRST_GEL_KM = 10;       // hasta km 10 solo líquido
-        var _RD_CARBS_PER_HOUR = 50;      // g/h (amateur sostenible)
-        var _RD_GEL_CARBS = 25;           // g por gel
-        var _RD_SODIUM_PER_HOUR = 400;    // mg/h (amateur)
-        var _RD_SALT_MG = 200;            // mg por cápsula
-        var _RD_MIN_GEL_SPACING_MIN = 25; // separación mínima entre geles
-        var _RD_MIN_SALT_SPACING_MIN = 40;
-        var _RD_LAST_GEL_BEFORE_END_MIN = 25; // último gel al menos 25min antes del final
-        var _RD_CAFFEINE_LAST_N = 2;      // últimos N geles llevan cafeína
+        var _RD_CARBS_PER_HOUR = 50;      // g/h amateur sostenible
+        var _RD_GEL_CARBS = 30;           // g por gel Prozis
+        var _RD_MIN_GEL_SPACING_MIN = 25; // separación mínima entre completos
+        var _RD_LAST_GEL_BEFORE_END_MIN = 25; // último al menos 25min antes del fin
+        var _RD_CAFFEINE_LAST_N = 2;      // últimos N completos con cafeína
 
         function _rdCalculateStrategy() {
             var strategy = _rdGetStrategy() || {};
@@ -49879,20 +49875,19 @@
                 else alert('Añade primero los km de los avituallamientos de tu carrera');
                 return;
             }
-            // Targets AMATEUR realistas
+            // [p425.181] Target carbs amateur con geles Prozis 30g
             var durHours = goalSecs / 3600;
-            var nGeles = Math.round(_RD_CARBS_PER_HOUR * durHours / _RD_GEL_CARBS);
-            var nSales = Math.round(_RD_SODIUM_PER_HOUR * durHours / _RD_SALT_MG);
-            // Primer gel adaptado a distancia: para 10K/HM no tiene sentido esperar a km 10
+            var nCompletos = Math.round(_RD_CARBS_PER_HOUR * durHours / _RD_GEL_CARBS);
+            // Primer gel adaptado a distancia
             var firstGelKm = _RD_FIRST_GEL_KM;
-            if (totalKm < 15) firstGelKm = Math.max(3, totalKm * 0.35); // ~km 3.5 en 10K
-            else if (totalKm < 30) firstGelKm = 8;  // HM
+            if (totalKm < 15) firstGelKm = Math.max(3, totalKm * 0.35);
+            else if (totalKm < 30) firstGelKm = 8;
             // Liquid por peso
             var liquidPerEvent = 300;
             if (weightKg > 80) liquidPerEvent = 350;
             if (weightKg > 90) liquidPerEvent = 400;
             var paceSecPerKm = totalKm > 0 ? (goalSecs / totalKm) : 0;
-            // Enriquecer aids
+            // Enriquecer aids - RESET de flags
             list.forEach(function(a) {
                 a.atSec = Math.round(a.km * paceSecPerKm);
                 a.liquidMl = liquidPerEvent;
@@ -49906,55 +49901,39 @@
             var usable = list.filter(function(a) {
                 return a.km >= firstGelKm && a.atSec <= winMaxSec;
             });
-            // Repartir geles con spacing mínimo
+            // [p425.181] Repartir COMPLETOS: cada uno = gel + sal JUNTOS siempre.
+            // Spacing mínimo entre completos. Alvaro: "gel + sal y aparte agua en todos".
             var MIN_GEL = _RD_MIN_GEL_SPACING_MIN * 60;
-            var MIN_SALT = _RD_MIN_SALT_SPACING_MIN * 60;
-            var lastGelSec = -Infinity;
-            var gelAids = [];
-            for (var i = 0; i < usable.length && gelAids.length < nGeles; i++) {
-                if (usable[i].atSec - lastGelSec >= MIN_GEL) {
+            var lastCompletoSec = -Infinity;
+            var completoAids = [];
+            for (var i = 0; i < usable.length && completoAids.length < nCompletos; i++) {
+                if (usable[i].atSec - lastCompletoSec >= MIN_GEL) {
                     usable[i].hasGel = true;
-                    lastGelSec = usable[i].atSec;
-                    gelAids.push(usable[i]);
+                    usable[i].hasSalt = true;  // gel + sal SIEMPRE juntos
+                    lastCompletoSec = usable[i].atSec;
+                    completoAids.push(usable[i]);
                 }
             }
-            // Marcar los últimos N geles como CAFEÍNA
-            var nCafe = Math.min(_RD_CAFFEINE_LAST_N, gelAids.length);
-            for (var c = gelAids.length - nCafe; c < gelAids.length; c++) {
-                if (c >= 0) gelAids[c].gelCaffeine = true;
+            // Últimos N completos → cafeína
+            var nCafe = Math.min(_RD_CAFFEINE_LAST_N, completoAids.length);
+            for (var c = completoAids.length - nCafe; c < completoAids.length; c++) {
+                if (c >= 0) completoAids[c].gelCaffeine = true;
             }
-            // Repartir sales (priorizar aids con gel para simplificar logística)
-            var lastSaltSec = -Infinity;
-            var saltsPlaced = 0;
-            for (var j = 0; j < usable.length && saltsPlaced < nSales; j++) {
-                if (usable[j].hasGel && usable[j].atSec - lastSaltSec >= MIN_SALT) {
-                    usable[j].hasSalt = true;
-                    lastSaltSec = usable[j].atSec;
-                    saltsPlaced++;
-                }
-            }
-            for (var k = 0; k < usable.length && saltsPlaced < nSales; k++) {
-                if (!usable[k].hasSalt && usable[k].atSec - lastSaltSec >= MIN_SALT) {
-                    usable[k].hasSalt = true;
-                    lastSaltSec = usable[k].atSec;
-                    saltsPlaced++;
-                }
-            }
-            // Guardar resumen en strategy para mostrarlo en el summary card
+            // Resumen en strategy (sales = total geles por diseño)
             strategy.nutritionSummary = {
-                gelsNormal: gelAids.length - nCafe,
+                gelsNormal: completoAids.length - nCafe,
                 gelsCaffeine: nCafe,
-                salts: saltsPlaced,
+                salts: completoAids.length,  // = N geles (van juntos)
                 liquidMlPerEvent: liquidPerEvent,
                 firstGelKm: firstGelKm,
                 carbsPerHour: _RD_CARBS_PER_HOUR,
-                sodiumPerHour: _RD_SODIUM_PER_HOUR
+                gelCarbs: _RD_GEL_CARBS
             };
             _rdSaveToStorage(strategy);
             _rdAidSaveList(list);
             if (typeof window._rdAidRender === 'function') window._rdAidRender();
             if (typeof window._rdAidRenderChartMarkers === 'function') window._rdAidRenderChartMarkers();
-            if (window.fxToast) window.fxToast('Estrategia: ' + (gelAids.length - nCafe) + ' geles normales · ' + nCafe + ' con cafeína · ' + saltsPlaced + ' sales', { variant:'success', duration:4500 });
+            if (window.fxToast) window.fxToast('Estrategia: ' + completoAids.length + ' avituallamientos completos (' + (completoAids.length - nCafe) + ' normales + ' + nCafe + ' cafeína)', { variant:'success', duration:4500 });
         }
         window._rdCalculateStrategy = _rdCalculateStrategy;
 
