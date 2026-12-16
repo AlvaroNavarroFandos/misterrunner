@@ -49787,6 +49787,26 @@
             if (!s) return '';
             var totalGels = (s.gelsNormal || 0) + (s.gelsCaffeine || 0);
             var gelCarbsLabel = s.gelCarbs ? (s.gelCarbs + 'g/gel Prozis') : '';
+            // [p425.182] Lista de puntos clave visible dentro del summary
+            var pointsHtml = '';
+            if (Array.isArray(s.pointsDetail) && s.pointsDetail.length) {
+                pointsHtml = '<div class="rd-nutri-sum-points-hdr">🎯 Los ' + s.pointsDetail.length + ' puntos que recordar</div>'
+                           + '<div class="rd-nutri-sum-points">';
+                for (var p = 0; p < s.pointsDetail.length; p++) {
+                    var pt = s.pointsDetail[p];
+                    var kmStr = (pt.km % 1 === 0) ? pt.km.toFixed(0) : pt.km.toFixed(1);
+                    var typeIcon = pt.isCaffeine ? '⚡' : '🧃';
+                    var typeLbl = pt.isCaffeine ? 'Cafeína' : 'Normal';
+                    var typeClass = pt.isCaffeine ? 'is-caf' : 'is-normal';
+                    pointsHtml += '<div class="rd-nutri-sum-point ' + typeClass + '">'
+                                +   '<span class="rd-nutri-sum-point-km">' + kmStr + ' km</span>'
+                                +   '<span class="rd-nutri-sum-point-time">' + pt.atTxt + '</span>'
+                                +   '<span class="rd-nutri-sum-point-type">' + typeIcon + ' ' + typeLbl + '</span>'
+                                + '</div>';
+                }
+                pointsHtml += '</div>';
+            }
+            var lastKmTxt = (s.lastKm != null) ? (' · últimos ' + (s.lastKm ? Math.round((42.195 - s.lastKm)) : '4-5') + ' km solo agua') : '';
             return ''
                 + '<div class="rd-nutri-sum">'
                 +   '<div class="rd-nutri-sum-hdr">'
@@ -49811,7 +49831,8 @@
                 +       '<div class="rd-nutri-sum-lbl">Cápsulas sal</div>'
                 +     '</div>'
                 +   '</div>'
-                +   '<div class="rd-nutri-sum-foot">Gel y sal SIEMPRE juntos · Primer completo a partir del km ' + s.firstGelKm + ' · ' + s.liquidMlPerEvent + ' ml agua en TODOS los puntos</div>'
+                +   pointsHtml
+                +   '<div class="rd-nutri-sum-foot">Gel y sal SIEMPRE juntos · desde km ' + s.firstGelKm + lastKmTxt + ' · ' + s.liquidMlPerEvent + ' ml agua en TODOS los puntos</div>'
                 + '</div>';
         }
         window._rdBuildNutriSummaryHTML = _rdBuildNutriSummaryHTML;
@@ -49831,18 +49852,18 @@
         //   Último aid >=20min hasta el final NO gel (ya no da tiempo a absorber)
         //   Entre ese rango, repartir geles greedy + sales greedy
         //   Liquid: 300ml base, 350ml si peso>80kg, 400ml si >90kg
-        // [p425.181] Constantes nutrición amateur realista + Prozis 30g.
-        // Alvaro p180: "8 geles y 8 sales es imposible". Alvaro p181: "deberian
-        // ser 5-6 geles de 30g de carbohidratos de prozis lo que tendria que
-        // llevar, unos sin y otros con cafeina. Las sales igual que el total de
-        // geles hemos quedado. mejor todo es decir gel + sal y aparte agua en
-        // todos". Simplificación: cada punto "Completo" = gel + sal juntos
-        // (NUNCA separados). N sales = N geles por diseño.
-        var _RD_FIRST_GEL_KM = 10;       // hasta km 10 solo líquido
+        // [p425.182] Nutrición Prozis 30g + ventana en KM + distribución equidistante.
+        // Alvaro: "a partir del 8 podriamos empezar ya... a menos de 4-5km para el
+        // final no hace falta mas que agua... me salen 4 y 4 en vez de 5".
+        // Fixes: firstGelKm 10→8 (captura km 9 avituallamientos), ventana final en
+        // KM (4.5km) más intuitivo que minutos, algoritmo pasa de greedy secuencial
+        // a DISTRIBUCIÓN EQUIDISTANTE que garantiza N completos si hay puntos en
+        // la ventana (antes el greedy podía quedarse corto al no encontrar punto
+        // con spacing exacto).
+        var _RD_FIRST_GEL_KM = 8;        // hasta km 8 solo líquido (antes 10)
+        var _RD_LAST_KM_BEFORE_END = 4.5; // últimos 4.5km solo agua
         var _RD_CARBS_PER_HOUR = 50;      // g/h amateur sostenible
         var _RD_GEL_CARBS = 30;           // g por gel Prozis
-        var _RD_MIN_GEL_SPACING_MIN = 25; // separación mínima entre completos
-        var _RD_LAST_GEL_BEFORE_END_MIN = 25; // último al menos 25min antes del fin
         var _RD_CAFFEINE_LAST_N = 2;      // últimos N completos con cafeína
 
         function _rdCalculateStrategy() {
@@ -49875,19 +49896,21 @@
                 else alert('Añade primero los km de los avituallamientos de tu carrera');
                 return;
             }
-            // [p425.181] Target carbs amateur con geles Prozis 30g
+            // [p425.182] Target carbs amateur Prozis 30g
             var durHours = goalSecs / 3600;
             var nCompletos = Math.round(_RD_CARBS_PER_HOUR * durHours / _RD_GEL_CARBS);
             // Primer gel adaptado a distancia
             var firstGelKm = _RD_FIRST_GEL_KM;
             if (totalKm < 15) firstGelKm = Math.max(3, totalKm * 0.35);
-            else if (totalKm < 30) firstGelKm = 8;
+            else if (totalKm < 30) firstGelKm = 6; // HM un poco más pronto
+            // Ventana final en km
+            var lastKm = totalKm - _RD_LAST_KM_BEFORE_END;
             // Liquid por peso
             var liquidPerEvent = 300;
             if (weightKg > 80) liquidPerEvent = 350;
             if (weightKg > 90) liquidPerEvent = 400;
             var paceSecPerKm = totalKm > 0 ? (goalSecs / totalKm) : 0;
-            // Enriquecer aids - RESET de flags
+            // Enriquecer aids - RESET
             list.forEach(function(a) {
                 a.atSec = Math.round(a.km * paceSecPerKm);
                 a.liquidMl = liquidPerEvent;
@@ -49896,38 +49919,68 @@
                 a.gelCaffeine = false;
                 a._hasPlan = true;
             });
-            // Ventana útil para geles
-            var winMaxSec = goalSecs - _RD_LAST_GEL_BEFORE_END_MIN * 60;
+            // Ventana útil en KM
             var usable = list.filter(function(a) {
-                return a.km >= firstGelKm && a.atSec <= winMaxSec;
+                return a.km >= firstGelKm && a.km <= lastKm;
             });
-            // [p425.181] Repartir COMPLETOS: cada uno = gel + sal JUNTOS siempre.
-            // Spacing mínimo entre completos. Alvaro: "gel + sal y aparte agua en todos".
-            var MIN_GEL = _RD_MIN_GEL_SPACING_MIN * 60;
-            var lastCompletoSec = -Infinity;
+            // [p425.182] DISTRIBUCIÓN EQUIDISTANTE: calcular N posiciones objetivo
+            // equidistantes dentro de [firstGelKm, lastKm] y asignar cada una al
+            // punto manual MÁS CERCANO. Garantiza los N completos aunque los
+            // puntos manuales no estén en los km exactos.
             var completoAids = [];
-            for (var i = 0; i < usable.length && completoAids.length < nCompletos; i++) {
-                if (usable[i].atSec - lastCompletoSec >= MIN_GEL) {
-                    usable[i].hasGel = true;
-                    usable[i].hasSalt = true;  // gel + sal SIEMPRE juntos
-                    lastCompletoSec = usable[i].atSec;
-                    completoAids.push(usable[i]);
+            if (usable.length > 0 && nCompletos > 0) {
+                var winRange = lastKm - firstGelKm;
+                var targetKms = [];
+                for (var t = 0; t < nCompletos; t++) {
+                    var frac = (t + 0.5) / nCompletos; // centrado en cada tramo
+                    targetKms.push(firstGelKm + frac * winRange);
                 }
+                var used = {};
+                for (var tk = 0; tk < targetKms.length; tk++) {
+                    var target = targetKms[tk];
+                    var bestIdx = -1, bestDist = Infinity;
+                    for (var i = 0; i < usable.length; i++) {
+                        if (used[i]) continue;
+                        var d = Math.abs(usable[i].km - target);
+                        if (d < bestDist) { bestDist = d; bestIdx = i; }
+                    }
+                    if (bestIdx !== -1) {
+                        used[bestIdx] = true;
+                        usable[bestIdx].hasGel = true;
+                        usable[bestIdx].hasSalt = true;  // gel + sal SIEMPRE juntos
+                        completoAids.push(usable[bestIdx]);
+                    }
+                }
+                // Reordenar por km (los targetKms ya los generamos ordenados pero
+                // por si algún asignación "robó" de un target posterior)
+                completoAids.sort(function(a,b){ return a.km - b.km; });
             }
             // Últimos N completos → cafeína
             var nCafe = Math.min(_RD_CAFFEINE_LAST_N, completoAids.length);
             for (var c = completoAids.length - nCafe; c < completoAids.length; c++) {
                 if (c >= 0) completoAids[c].gelCaffeine = true;
             }
-            // Resumen en strategy (sales = total geles por diseño)
+            // Resumen con lista DETALLADA de puntos completos (visual en summary card)
+            var pointsDetail = completoAids.map(function(a){
+                var _h = Math.floor(a.atSec / 3600);
+                var _m = Math.round((a.atSec % 3600) / 60);
+                var tTxt = _h > 0 ? (_h + 'h' + String(_m).padStart(2,'0')) : (_m + 'min');
+                return {
+                    km: a.km,
+                    atTxt: tTxt,
+                    isCaffeine: !!a.gelCaffeine
+                };
+            });
             strategy.nutritionSummary = {
                 gelsNormal: completoAids.length - nCafe,
                 gelsCaffeine: nCafe,
-                salts: completoAids.length,  // = N geles (van juntos)
+                salts: completoAids.length,
                 liquidMlPerEvent: liquidPerEvent,
                 firstGelKm: firstGelKm,
+                lastKm: lastKm,
                 carbsPerHour: _RD_CARBS_PER_HOUR,
-                gelCarbs: _RD_GEL_CARBS
+                gelCarbs: _RD_GEL_CARBS,
+                pointsDetail: pointsDetail
             };
             _rdSaveToStorage(strategy);
             _rdAidSaveList(list);
