@@ -49923,26 +49923,46 @@
             var usable = list.filter(function(a) {
                 return a.km >= firstGelKm && a.km <= lastKm;
             });
-            // [p425.182] DISTRIBUCIÓN EQUIDISTANTE: calcular N posiciones objetivo
-            // equidistantes dentro de [firstGelKm, lastKm] y asignar cada una al
-            // punto manual MÁS CERCANO. Garantiza los N completos aunque los
-            // puntos manuales no estén en los km exactos.
+            // [p425.183] DISTRIBUCIÓN EQUIDISTANTE con PREFERENCIA DEL PRIMER COMPLETO
+            // POR TEMPRANIDAD. Alvaro: "habiendo en el 9.4 no seria mejor el primero
+            // ahi que en el 11? me parece un poco tarde para empezar". Antes greedy
+            // "más cercano absoluto" elegía km 11.8 vs 9.4 porque 11.8 está más cerca
+            // del target 11. Fix: para el PRIMER target, si hay punto manual entre
+            // firstGelKm y target[0], usar el PRIMERO de esos (empezar antes mejor
+            // que después). Para el resto, mantener "más cercano absoluto".
             var completoAids = [];
             if (usable.length > 0 && nCompletos > 0) {
                 var winRange = lastKm - firstGelKm;
                 var targetKms = [];
                 for (var t = 0; t < nCompletos; t++) {
-                    var frac = (t + 0.5) / nCompletos; // centrado en cada tramo
+                    var frac = (t + 0.5) / nCompletos;
                     targetKms.push(firstGelKm + frac * winRange);
                 }
                 var used = {};
+                // Asignar cada target al punto manual más cercano NO usado
                 for (var tk = 0; tk < targetKms.length; tk++) {
                     var target = targetKms[tk];
-                    var bestIdx = -1, bestDist = Infinity;
-                    for (var i = 0; i < usable.length; i++) {
-                        if (used[i]) continue;
-                        var d = Math.abs(usable[i].km - target);
-                        if (d < bestDist) { bestDist = d; bestIdx = i; }
+                    var bestIdx = -1;
+                    if (tk === 0) {
+                        // [p425.183] PRIMER completo: preferir el PRIMER punto manual
+                        // entre firstGelKm y target[0] (empezar pronto). Si no hay
+                        // ninguno por debajo del target, caer a "más cercano".
+                        for (var ii = 0; ii < usable.length; ii++) {
+                            if (used[ii]) continue;
+                            if (usable[ii].km >= firstGelKm && usable[ii].km <= target) {
+                                bestIdx = ii;
+                                break; // el primero ordenado por km = más temprano
+                            }
+                        }
+                    }
+                    // Si no se encontró por temprano (o es target[i>0]), más cercano absoluto
+                    if (bestIdx === -1) {
+                        var bestDist = Infinity;
+                        for (var i = 0; i < usable.length; i++) {
+                            if (used[i]) continue;
+                            var d = Math.abs(usable[i].km - target);
+                            if (d < bestDist) { bestDist = d; bestIdx = i; }
+                        }
                     }
                     if (bestIdx !== -1) {
                         used[bestIdx] = true;
@@ -49951,8 +49971,6 @@
                         completoAids.push(usable[bestIdx]);
                     }
                 }
-                // Reordenar por km (los targetKms ya los generamos ordenados pero
-                // por si algún asignación "robó" de un target posterior)
                 completoAids.sort(function(a,b){ return a.km - b.km; });
             }
             // Últimos N completos → cafeína
@@ -50938,7 +50956,16 @@
             if (listEl && count > 0) {
                 // [p425.180] Summary card ARRIBA si Calcular estrategia ya pasó
                 var summaryHtml = (typeof _rdBuildNutriSummaryHTML === 'function') ? _rdBuildNutriSummaryHTML() : '';
-                listEl.innerHTML = summaryHtml + list.map(_rdAidBuildRowHTML).join('');
+                // [p425.183] Cuando hay summary (estrategia calculada), OCULTAR la
+                // lista detallada de todos los avituallamientos 1 a 1. Álvaro:
+                // "no hace falta todo lo de abajo de todos los avituallamientos 1
+                // a 1, mejor ese cuadro resumen y ya una vez generada la estrategia".
+                // Para re-ajustar: "Vaciar todo" y volver a meter, o "+ Añadir punto".
+                if (summaryHtml) {
+                    listEl.innerHTML = summaryHtml;
+                } else {
+                    listEl.innerHTML = list.map(_rdAidBuildRowHTML).join('');
+                }
             }
         };
 
@@ -51120,6 +51147,15 @@
             if (list.length === 0) return;
             if (!confirm('¿Vaciar los ' + list.length + ' avituallamientos? Perderás toda la estrategia y tendrás que volver a generarla.')) return;
             _rdAidSaveList([]);
+            // [p425.183] También resetear summary para que la lista detallada vuelva
+            // a ser visible cuando el user añada nuevos puntos manuales.
+            try {
+                var strategy = _rdGetStrategy() || {};
+                if (strategy.nutritionSummary) {
+                    delete strategy.nutritionSummary;
+                    _rdSaveToStorage(strategy);
+                }
+            } catch(_){}
             window._rdAidRender();
             window._rdAidRenderChartMarkers();
             try { if (typeof window._raceDayRenderLoaded === 'function') window._raceDayRenderLoaded(); } catch(_){}
