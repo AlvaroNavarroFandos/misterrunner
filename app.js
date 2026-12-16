@@ -51737,6 +51737,174 @@
             try { _rdSyncPaceModeTabs(strategy.paceMode || 'even'); } catch(_){}
             // [v2.30.1-p99] Chart PacePro-style · pace + altimetría con colores
             try { if (typeof window._rdRenderPacePro === 'function') window._rdRenderPacePro(); } catch(_){}
+            // [v2.30.1-p425.184] Estrategia 3 bloques de ritmo
+            try { if (typeof window._rdRenderPacingBlocks === 'function') window._rdRenderPacingBlocks(); } catch(_){}
+        };
+
+        // ═════════════════════════════════════════════════════════════════════
+        // [v2.30.1-p425.184] ESTRATEGIA DE RITMO POR TRAMOS (3 bloques)
+        // Alvaro: "Ritmo por km configurable aunque por defecto 10-22-10".
+        // Divide la carrera en 3 tramos: arranque conservador, crucero a ritmo
+        // objetivo, final a sensaciones. Cortes configurables por el user.
+        // Filosofía: arranque +3s sobre objetivo (contenido), crucero objetivo
+        // exacto, final objetivo o -3s si sensaciones buenas. Tiempo total
+        // compensado para coincidir con objetivo.
+        // ═════════════════════════════════════════════════════════════════════
+        var _RD_PB_START_DELTA = 3;  // s/km más lento en arranque (conservador)
+        var _RD_PB_FINAL_DELTA = -3; // s/km más rápido en final (sensaciones)
+
+        function _rdFmtPaceSecs(sec) {
+            if (!sec || sec <= 0) return '—';
+            sec = Math.round(sec);
+            var m = Math.floor(sec / 60);
+            var s = sec % 60;
+            return m + "'" + (s < 10 ? '0' : '') + s + '"';
+        }
+        function _rdFmtDur(sec) {
+            if (!sec || sec <= 0) return '—';
+            sec = Math.round(sec);
+            var h = Math.floor(sec / 3600);
+            var m = Math.floor((sec % 3600) / 60);
+            var s = sec % 60;
+            if (h > 0) return h + 'h' + String(m).padStart(2, '0');
+            return m + ':' + String(s).padStart(2, '0');
+        }
+
+        window._rdRenderPacingBlocks = function() {
+            var listEl = document.getElementById('rd-pb-list');
+            var subEl = document.getElementById('rd-pb-hdr-sub');
+            var totalEl = document.getElementById('rd-pb-total');
+            var card = document.getElementById('rd-pacing-blocks-card');
+            if (!listEl || !card) return;
+
+            var goalSecs = _rdGetTargetSecs();
+            var strategy = _rdGetStrategy() || {};
+            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
+            if (!totalKm) {
+                var ap = _rdGetActivePlan();
+                if (ap) {
+                    var pd = String(ap.planDist || '').toLowerCase();
+                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
+                    else if (pd === 'half') totalKm = 21.097;
+                    else if (pd === '10k') totalKm = 10;
+                    else if (pd === '5k') totalKm = 5;
+                }
+            }
+            if (!goalSecs || !totalKm) {
+                card.style.display = 'none';
+                return;
+            }
+            card.style.display = '';
+
+            // Defaults por distancia + preservar user override
+            var cuts = strategy.pacingCuts || {};
+            var defCut1 = Math.round(totalKm * 10 / 42);  // ~10 en maratón
+            var defCut2 = Math.round(totalKm * 32 / 42);  // ~32 en maratón
+            var cut1 = (cuts.cut1 != null) ? cuts.cut1 : defCut1;
+            var cut2 = (cuts.cut2 != null) ? cuts.cut2 : defCut2;
+            // Validar
+            if (cut1 < 1) cut1 = 1;
+            if (cut2 <= cut1) cut2 = cut1 + 1;
+            if (cut2 >= totalKm) cut2 = Math.max(cut1 + 1, totalKm - 1);
+
+            // Refrescar inputs
+            var in1 = document.getElementById('rd-pb-cut1');
+            var in2 = document.getElementById('rd-pb-cut2');
+            if (in1) in1.value = cut1;
+            if (in2) { in2.value = cut2; in2.max = Math.floor(totalKm); }
+            if (in1) in1.max = Math.floor(totalKm) - 2;
+
+            // Calcular paces
+            var objPace = goalSecs / totalKm;
+            var km1 = cut1;
+            var km2 = cut2 - cut1;
+            var km3 = totalKm - cut2;
+            var pace1 = objPace + _RD_PB_START_DELTA;
+            var pace3 = objPace + _RD_PB_FINAL_DELTA;
+            // pace2 ajustado para que total = goalSecs
+            var time1 = km1 * pace1;
+            var time3 = km3 * pace3;
+            var pace2 = km2 > 0 ? (goalSecs - time1 - time3) / km2 : objPace;
+            // Si pace2 queda muy raro (cortes desequilibrados), avisar
+            var delta2 = pace2 - objPace;
+            var warn = Math.abs(delta2) > 10;
+            var time2 = km2 * pace2;
+            var totalCalc = time1 + time2 + time3;
+
+            // Header sub
+            if (subEl) subEl.textContent = 'Obj ' + _rdFmtPaceSecs(objPace) + '/km · ' + _rdFmtDur(goalSecs);
+
+            // Bloques
+            var km1Str = (km1 % 1 === 0) ? km1.toFixed(0) : km1.toFixed(1);
+            var km2Str = (km2 % 1 === 0) ? km2.toFixed(0) : km2.toFixed(1);
+            var km3Str = (km3 % 1 === 0) ? km3.toFixed(0) : km3.toFixed(1);
+            var blocks = [
+                {
+                    cls: 'is-start',
+                    icon: '🚀',
+                    name: 'Arranque contenido',
+                    range: 'Km 0 — ' + cut1 + ' · ' + km1Str + ' km',
+                    hint: '+' + _RD_PB_START_DELTA + '"/km sobre objetivo · no te quemes',
+                    pace: _rdFmtPaceSecs(pace1),
+                    time: _rdFmtDur(time1)
+                },
+                {
+                    cls: 'is-cruise',
+                    icon: '✈️',
+                    name: 'Crucero',
+                    range: 'Km ' + cut1 + ' — ' + cut2 + ' · ' + km2Str + ' km',
+                    hint: (warn ? '⚠️ ' : '') + (Math.abs(delta2) < 2 ? 'Ritmo objetivo exacto' : (delta2 > 0 ? '+' + Math.round(delta2) + '"/km' : Math.round(delta2) + '"/km')) + ' · mantén constante',
+                    pace: _rdFmtPaceSecs(pace2),
+                    time: _rdFmtDur(time2)
+                },
+                {
+                    cls: 'is-final',
+                    icon: '🔥',
+                    name: 'Sensaciones',
+                    range: 'Km ' + cut2 + ' — ' + totalKm.toFixed(2).replace(/\.00$/, '') + ' · ' + km3Str + ' km',
+                    hint: _RD_PB_FINAL_DELTA + '"/km si vas bien · si no, mantén objetivo',
+                    pace: _rdFmtPaceSecs(pace3),
+                    time: _rdFmtDur(time3)
+                }
+            ];
+            listEl.innerHTML = blocks.map(function(b) {
+                return '<div class="rd-pb-block ' + b.cls + '">'
+                     +   '<div class="rd-pb-icon">' + b.icon + '</div>'
+                     +   '<div class="rd-pb-mid">'
+                     +     '<div class="rd-pb-name">' + b.name + '</div>'
+                     +     '<div class="rd-pb-range">' + b.range + '</div>'
+                     +     '<div class="rd-pb-hint">' + b.hint + '</div>'
+                     +   '</div>'
+                     +   '<div class="rd-pb-right">'
+                     +     '<div class="rd-pb-pace">' + b.pace + '/km</div>'
+                     +     '<div class="rd-pb-time">' + b.time + '</div>'
+                     +   '</div>'
+                     + '</div>';
+            }).join('');
+
+            // Total debajo
+            if (totalEl) {
+                var diffSec = Math.round(totalCalc - goalSecs);
+                var diffTxt = diffSec === 0 ? '' : (diffSec > 0 ? ' (+' + diffSec + '")' : ' (' + diffSec + '")');
+                totalEl.textContent = 'Tiempo total estimado: ' + _rdFmtDur(totalCalc) + diffTxt;
+                totalEl.className = 'rd-pb-total' + (Math.abs(diffSec) > 30 ? ' is-off' : '');
+            }
+        };
+
+        window._rdPacingApplyCuts = function() {
+            var in1 = document.getElementById('rd-pb-cut1');
+            var in2 = document.getElementById('rd-pb-cut2');
+            var cut1 = parseInt(in1 && in1.value, 10);
+            var cut2 = parseInt(in2 && in2.value, 10);
+            if (isNaN(cut1) || isNaN(cut2) || cut1 < 1 || cut2 <= cut1) {
+                if (window.fxToast) window.fxToast('Cortes no válidos (corte 1 > 0 y corte 2 > corte 1)', { variant: 'warn', duration: 3500 });
+                return;
+            }
+            var strategy = _rdGetStrategy() || {};
+            strategy.pacingCuts = { cut1: cut1, cut2: cut2 };
+            _rdSaveToStorage(strategy);
+            window._rdRenderPacingBlocks();
+            if (window.fxToast) window.fxToast('Estrategia actualizada', { variant: 'success', duration: 2500 });
         };
 
 
