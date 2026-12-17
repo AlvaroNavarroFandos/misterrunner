@@ -20772,9 +20772,9 @@
             return '<div class="mrrec-section">'
                 +   '<div class="mrrec-section-lbl">'
                 +     '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 15a1 1 0 0 1 1-1h2v-2l3-1 2-4 3 1 1 3 5 1a3 3 0 0 1 3 3v1a3 3 0 0 1-3 3H4a1 1 0 0 1-1-1v-3z"/></svg>'
-                +     'Armas recomendadas'
+                +     'Arsenal recomendado'
                 +   '</div>'
-                +   '<div class="mrrec-empty">No tienes armas activas. Añade tus zapatillas en Runner → Armas para ver recomendaciones.</div>'
+                +   '<div class="mrrec-empty">No tienes zapatillas activas. Añade tus zapatillas en Runner → Arsenal para ver recomendaciones.</div>'
                 + '</div>';
         }
         var ranked = _mrRecommendShoes(sess);
@@ -20845,7 +20845,7 @@
         return '<div class="mrrec-section">'
             +   '<div class="mrrec-section-lbl">'
             +     '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 15a1 1 0 0 1 1-1h2v-2l3-1 2-4 3 1 1 3 5 1a3 3 0 0 1 3 3v1a3 3 0 0 1-3 3H4a1 1 0 0 1-1-1v-3z"/></svg>'
-            +     'Armas recomendadas'
+            +     'Arsenal recomendado'
             +   '</div>'
             +   '<div class="mrrec-hint">'+hint+'</div>'
             +   '<div class="mrrec-list">'+rows+'</div>'
@@ -50560,23 +50560,73 @@
             return items;
         }
 
-        // Checklist pre-race — items canónicos con emojis. Se persiste el estado
-        // marcado en strategy.prefs.checklist como { itemId: true|false }.
-        var _RD_CHECKLIST_ITEMS = [
-            { id:'dorsal',      emo:'🎽', txt:'Dorsal + imperdibles' },
-            { id:'chip',        emo:'📟', txt:'Chip cronometraje colocado' },
-            { id:'zapas',       emo:'👟', txt:'Zapatillas de carrera escogidas' },
-            { id:'outfit',      emo:'🧢', txt:'Ropa preparada según clima' },
-            { id:'geles',       emo:'🟩', txt:'Geles del cinturón contados' },
-            { id:'sales',       emo:'🧂', txt:'Cápsulas de sales' },
-            { id:'agua',        emo:'💧', txt:'Bidón / botellín pre-carrera' },
-            { id:'desayuno',    emo:'🍞', txt:'Desayuno planificado (3h antes)' },
-            { id:'baño',        emo:'🚻', txt:'Baño 30 min antes de la salida' },
-            { id:'cargar_reloj',emo:'⌚', txt:'Reloj cargado y con ruta' },
-            { id:'transporte',  emo:'🚗', txt:'Transporte hasta la salida' },
-            { id:'llegada',     emo:'⏰', txt:'Llegar 45 min antes' }
+        // [p425.198] Checklist pre-race rediseñado por FASES + items CRÍTICOS.
+        // Álvaro: "los separamos por fases como dices tu y que cuenten mas en
+        // porcentaje". Añadidos: pulsómetro, crema antirozaduras, cascos.
+        // Eliminado: chip cronometraje. Renombrado: botellín, llegar al cajón.
+        // Items críticos (critical:true) pesan 2x en el cálculo del %.
+        var _RD_CHECKLIST_SECTIONS = [
+            {
+                id: 'noche-antes',
+                label: 'La noche antes',
+                icon: '🌙',
+                items: [
+                    { id:'dorsal',       emo:'🎽', txt:'Dorsal + imperdibles', critical:true },
+                    { id:'zapas',        emo:'👟', txt:'Zapatillas de carrera escogidas', critical:true },
+                    { id:'outfit',       emo:'🧢', txt:'Ropa preparada según clima' },
+                    { id:'geles',        emo:'🟩', txt:'Geles del cinturón contados' },
+                    { id:'sales',        emo:'🧂', txt:'Cápsulas de sales' },
+                    { id:'crema',        emo:'🩹', txt:'Crema antirozaduras' },
+                    { id:'cargar_reloj', emo:'⌚', txt:'Reloj cargado y con ruta', critical:true }
+                ]
+            },
+            {
+                id: 'manana',
+                label: 'Mañana de carrera',
+                icon: '🌅',
+                items: [
+                    { id:'desayuno',     emo:'🍞', txt:'Desayuno planificado (3h antes)' },
+                    { id:'agua',         emo:'💧', txt:'Botellín pre-carrera' }
+                ]
+            },
+            {
+                id: 'cajon',
+                label: 'Camino al cajón',
+                icon: '🏁',
+                items: [
+                    { id:'transporte',   emo:'🚗', txt:'Transporte hasta la salida' },
+                    { id:'cascos',       emo:'🎧', txt:'Cascos' },
+                    { id:'pulso',        emo:'💓', txt:'Pulsómetro puesto', critical:true },
+                    { id:'baño',         emo:'🚻', txt:'Baño 30 min antes de la salida' },
+                    { id:'llegada',      emo:'⏰', txt:'Llegar 45 min antes al cajón', critical:true }
+                ]
+            }
         ];
-        try { window._rdChecklistItems = _RD_CHECKLIST_ITEMS; } catch(_){}
+        // Flat list para compatibilidad (algunos sitios siguen esperando _RD_CHECKLIST_ITEMS)
+        var _RD_CHECKLIST_ITEMS = [];
+        _RD_CHECKLIST_SECTIONS.forEach(function(sec){
+            sec.items.forEach(function(it){ _RD_CHECKLIST_ITEMS.push(it); });
+        });
+        try {
+            window._rdChecklistItems = _RD_CHECKLIST_ITEMS;
+            window._rdChecklistSections = _RD_CHECKLIST_SECTIONS;
+        } catch(_){}
+        // Cálculo de peso para el %. Críticos pesan 2x.
+        function _rdChecklistItemWeight(it) {
+            return it && it.critical ? 2 : 1;
+        }
+        function _rdChecklistTotals() {
+            var state = _rdGetChecklistState();
+            var totalW = 0, doneW = 0, totalN = 0, doneN = 0;
+            _RD_CHECKLIST_ITEMS.forEach(function(it){
+                var w = _rdChecklistItemWeight(it);
+                totalW += w; totalN++;
+                if (state[it.id]) { doneW += w; doneN++; }
+            });
+            var pct = totalW > 0 ? Math.round((doneW / totalW) * 100) : 0;
+            return { pct: pct, done: doneN, total: totalN, doneW: doneW, totalW: totalW };
+        }
+        try { window._rdChecklistTotals = _rdChecklistTotals; } catch(_){}
 
         function _rdGetChecklistState() {
             var s = _rdGetStrategy();
@@ -50696,7 +50746,11 @@
                 + '</div>';
         };
 
-        // Render del widget checklist.
+        // [p425.198] Render del widget checklist POR FASES. Álvaro: "los
+        // separamos por fases como dices tu y que cuenten mas en porcentaje".
+        // 3 secciones (La noche antes / Mañana de carrera / Camino al cajón)
+        // con items normales y críticos (badge ⭐ + pesan 2x en el %). El %
+        // global usa pesos ponderados vía _rdChecklistTotals.
         window._rdRenderChecklistWidget = function() {
             var wrap = document.getElementById('rd-wr-cl-list-wrap');
             var count = document.getElementById('rd-wr-cl-count');
@@ -50704,22 +50758,38 @@
             var progTxt = document.getElementById('rd-wr-cl-progress-txt');
             if (!wrap) return;
             var state = _rdGetChecklistState();
-            var checkedN = 0;
-            var total = _RD_CHECKLIST_ITEMS.length;
-            wrap.innerHTML = _RD_CHECKLIST_ITEMS.map(function(it){
-                var isChecked = !!state[it.id];
-                if (isChecked) checkedN++;
-                return ''
-                    + '<div class="rd-wr-cl-item' + (isChecked ? ' checked' : '') + '" onclick="window._rdChecklistToggle && window._rdChecklistToggle(\'' + it.id + '\')">'
-                    +   '<div class="rd-wr-cl-box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
-                    +   '<div class="rd-wr-cl-emo">' + it.emo + '</div>'
-                    +   '<div class="rd-wr-cl-txt">' + it.txt + '</div>'
-                    + '</div>';
-            }).join('');
-            if (count) count.textContent = checkedN + '/' + total;
-            var pct = total > 0 ? Math.round((checkedN / total) * 100) : 0;
-            if (progFill) progFill.style.width = pct + '%';
-            if (progTxt) progTxt.textContent = pct + '%';
+            var totals = _rdChecklistTotals();
+            // Render por secciones
+            var html = '';
+            _RD_CHECKLIST_SECTIONS.forEach(function(sec){
+                // Totales por sección (solo count simple, no ponderado, para el header)
+                var secDone = 0;
+                sec.items.forEach(function(it){ if (state[it.id]) secDone++; });
+                html += ''
+                    + '<div class="rd-wr-cl-sec">'
+                    +   '<div class="rd-wr-cl-sec-hdr">'
+                    +     '<span class="rd-wr-cl-sec-ic">' + sec.icon + '</span>'
+                    +     '<span class="rd-wr-cl-sec-lbl">' + sec.label + '</span>'
+                    +     '<span class="rd-wr-cl-sec-cnt">' + secDone + '/' + sec.items.length + '</span>'
+                    +   '</div>'
+                    +   '<div class="rd-wr-cl-sec-items">';
+                sec.items.forEach(function(it){
+                    var isChecked = !!state[it.id];
+                    var crit = it.critical ? ' is-critical' : '';
+                    html += ''
+                        + '<div class="rd-wr-cl-item' + (isChecked ? ' checked' : '') + crit + '" onclick="window._rdChecklistToggle && window._rdChecklistToggle(\'' + it.id + '\')">'
+                        +   '<div class="rd-wr-cl-box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
+                        +   '<div class="rd-wr-cl-emo">' + it.emo + '</div>'
+                        +   '<div class="rd-wr-cl-txt">' + it.txt + (it.critical ? '<span class="rd-wr-cl-crit" title="Crítico (pesa 2x en el %)">⭐</span>' : '') + '</div>'
+                        + '</div>';
+                });
+                html += '</div></div>';
+            });
+            wrap.innerHTML = html;
+            // Header count + % ponderado
+            if (count) count.textContent = totals.done + '/' + totals.total;
+            if (progFill) progFill.style.width = totals.pct + '%';
+            if (progTxt) progTxt.textContent = totals.pct + '%';
         };
 
         window._rdChecklistToggle = function(id) {
