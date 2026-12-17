@@ -51746,8 +51746,9 @@
             try { if (typeof window._rdRenderPacePro === 'function') window._rdRenderPacePro(); } catch(_){}
             // [v2.30.1-p425.184] Estrategia 3 bloques de ritmo
             try { if (typeof window._rdRenderPacingBlocks === 'function') window._rdRenderPacingBlocks(); } catch(_){}
-            // [v2.30.1-p425.185] Render del mapa + sincronizar estado del desplegable
-            try { if (typeof window._rdRenderRouteMap === 'function') window._rdRenderRouteMap(); } catch(_){}
+            // [v2.30.1-p425.186] Sincronizar estado desplegable (el render del
+            // mapa MapLibre se hace LAZY sólo cuando se despliega, para no
+            // gastar tiles/conexión si el user no lo abre)
             try { if (typeof window._rdSyncRecorridoOpen === 'function') window._rdSyncRecorridoOpen(); } catch(_){}
         };
 
@@ -51770,96 +51771,197 @@
                 strategy.recorridoExpanded = isOpen;
                 _rdSaveToStorage(strategy);
             } catch(_){}
+            // [p425.186] Render mapa cuando se despliega (lazy) + resize si ya existía
+            if (isOpen) {
+                setTimeout(function() {
+                    try {
+                        var mapEl = document.getElementById('rd-route-map');
+                        // Si no hay mapa aún o solo tiene el placeholder, renderizar
+                        var hasMap = mapEl && mapEl.querySelector('canvas');
+                        if (!hasMap && typeof window._rdRenderRouteMap === 'function') {
+                            window._rdRenderRouteMap();
+                        } else if (_rdRouteMapHandle && _rdRouteMapHandle.map) {
+                            try { _rdRouteMapHandle.map.resize(); } catch(_){}
+                        }
+                    } catch(_){}
+                }, 340); // tras la transition max-height
+            }
         };
 
         window._rdSyncRecorridoOpen = function() {
             var card = document.getElementById('rd-route-card');
             if (!card) return;
             var strategy = _rdGetStrategy() || {};
-            if (strategy.recorridoExpanded) card.classList.add('is-open');
-            else card.classList.remove('is-open');
+            if (strategy.recorridoExpanded) {
+                card.classList.add('is-open');
+                // Si queda abierto al cargar, renderizar mapa tras un tick
+                setTimeout(function() {
+                    try {
+                        var mapEl = document.getElementById('rd-route-map');
+                        var hasMap = mapEl && mapEl.querySelector('canvas');
+                        if (!hasMap && typeof window._rdRenderRouteMap === 'function') {
+                            window._rdRenderRouteMap();
+                        }
+                    } catch(_){}
+                }, 100);
+            } else {
+                card.classList.remove('is-open');
+            }
         };
 
-        // Mapa SVG 2D del GPX (normaliza lat/lon a viewbox 0-100). Sin tiles
-        // externos, sin librerías pesadas - solo la silueta de la ruta como
-        // línea con el gradient dorado racing. Muestra punto START (verde) y
-        // FINISH (rojo) para orientación.
+        // [p425.186] Mapa REAL con MapLibre + Carto basemaps (mismo stack que
+        // las actividades). Reemplaza el SVG abstracto por mapa interactivo
+        // con tiles reales. Track dibujado como line-gradient verde→dorado→rojo
+        // (mismo gradient racing que el SVG anterior). Al clicar en el mapa
+        // se abre en fullscreen con pinch/zoom/pan como un track GPS normal.
+        var _rdRouteMapHandle = null;
+        var _rdRouteMapFsHandle = null;
+
+        function _rdGpxToRecords(gpx) {
+            if (!gpx || !Array.isArray(gpx.points)) return null;
+            var out = [];
+            for (var i = 0; i < gpx.points.length; i++) {
+                var p = gpx.points[i];
+                if (p && typeof p.lat === 'number' && typeof p.lon === 'number') {
+                    out.push({ lat: p.lat, lon: p.lon });
+                }
+            }
+            return out.length >= 2 ? out : null;
+        }
+
+        function _rdBuildRaceDayMap(container, records, opts) {
+            opts = opts || {};
+            if (!container || !records || records.length < 2) return { remove: function(){} };
+            if (typeof _mrTrackData !== 'function' || typeof _mrEnsureMapLibre !== 'function') {
+                return { remove: function(){} };
+            }
+            var td = _mrTrackData(records);
+            if (!td) return { remove: function(){} };
+            var ref = { map: null, dead: false };
+            var loader = (typeof _mrShowMapLoader === 'function') ? _mrShowMapLoader(container) : { hide: function(){} };
+            _mrEnsureMapLibre().then(function(maplibregl) {
+                if (ref.dead || !container.isConnected) { loader.hide(); return; }
+                var isFs = !!opts.fullscreen;
+                var map = new maplibregl.Map({
+                    container: container,
+                    style: (typeof _mrCurrentMapStyle === 'function') ? _mrCurrentMapStyle() : 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+                    interactive: isFs,  // preview no interactivo, fullscreen sí
+                    attributionControl: false,
+                    dragPan: isFs, dragRotate: isFs, boxZoom: isFs,
+                    touchZoomRotate: isFs, touchPitch: isFs,
+                    doubleClickZoom: isFs, scrollZoom: isFs, keyboard: isFs,
+                    fadeDuration: 120
+                });
+                ref.map = map;
+                if (isFs) {
+                    map.addControl(new maplibregl.NavigationControl({ visualizePitch: false }), 'top-left');
+                }
+                map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+                map.on('load', function() {
+                    if (ref.dead) { try { map.remove(); } catch(_){} return; }
+                    try {
+                        // Source con lineMetrics para habilitar line-gradient
+                        map.addSource('rd-route', {
+                            type: 'geojson',
+                            lineMetrics: true,
+                            data: { type: 'Feature', geometry: { type: 'LineString', coordinates: td.line } }
+                        });
+                        map.addSource('rd-route-ends', {
+                            type: 'geojson',
+                            data: { type: 'FeatureCollection', features: [
+                                { type: 'Feature', properties: { k: 's' }, geometry: { type: 'Point', coordinates: td.start } },
+                                { type: 'Feature', properties: { k: 'e' }, geometry: { type: 'Point', coordinates: td.end } }
+                            ]}
+                        });
+                        // Casing negro para contraste
+                        map.addLayer({
+                            id: 'rd-route-casing', type: 'line', source: 'rd-route',
+                            layout: { 'line-cap': 'round', 'line-join': 'round' },
+                            paint: { 'line-color': 'rgba(0,0,0,0.65)', 'line-width': 9 }
+                        });
+                        // Main con gradient racing verde→dorado→rojo
+                        map.addLayer({
+                            id: 'rd-route-main', type: 'line', source: 'rd-route',
+                            layout: { 'line-cap': 'round', 'line-join': 'round' },
+                            paint: {
+                                'line-width': 6,
+                                'line-gradient': [
+                                    'interpolate', ['linear'], ['line-progress'],
+                                    0,    '#22c55e',
+                                    0.5,  '#c9a84c',
+                                    1,    '#ef4444'
+                                ]
+                            }
+                        });
+                        // Start (verde) + End (rojo) con halo
+                        map.addLayer({
+                            id: 'rd-route-end-glow', type: 'circle', source: 'rd-route-ends',
+                            paint: { 'circle-radius': 14, 'circle-blur': 0.7, 'circle-opacity': 0.35,
+                                'circle-color': ['match', ['get', 'k'], 's', '#22c55e', 'e', '#ef4444', '#000'] }
+                        });
+                        map.addLayer({
+                            id: 'rd-route-end-dot', type: 'circle', source: 'rd-route-ends',
+                            paint: { 'circle-radius': 7, 'circle-stroke-width': 3, 'circle-stroke-color': '#fff',
+                                'circle-color': ['match', ['get', 'k'], 's', '#22c55e', 'e', '#ef4444', '#000'] }
+                        });
+                    } catch(e) { console.warn('[MR][rd-route] layers:', e); }
+                    try {
+                        var pad = isFs ? 60 : { top: 24, bottom: 24, left: 20, right: 20 };
+                        map.fitBounds(td.bounds, { padding: pad, duration: 0, maxZoom: 15 });
+                    } catch(_){}
+                    setTimeout(function() { try { if (!ref.dead) map.resize(); } catch(_){} }, 80);
+                    loader.hide();
+                });
+                map.on('error', function() { /* swallow transient tile errors */ });
+            }).catch(function() {
+                loader.hide();
+                container.innerHTML = '<div class="rd-route-map-empty">No se pudo cargar el mapa</div>';
+            });
+            return {
+                remove: function() {
+                    ref.dead = true;
+                    if (ref.map) { try { ref.map.remove(); } catch(_){} ref.map = null; }
+                }
+            };
+        }
+
         window._rdRenderRouteMap = function() {
             var mapEl = document.getElementById('rd-route-map');
             if (!mapEl) return;
+            // Limpiar handle previo
+            if (_rdRouteMapHandle) { try { _rdRouteMapHandle.remove(); } catch(_){} _rdRouteMapHandle = null; }
             var strategy = _rdGetStrategy() || {};
-            var gpx = strategy.gpx;
-            if (!gpx || !Array.isArray(gpx.points) || gpx.points.length < 2) {
+            var records = _rdGpxToRecords(strategy.gpx);
+            if (!records) {
                 mapEl.innerHTML = '<div class="rd-route-map-empty">Sube un GPX para ver el mapa</div>';
                 return;
             }
-            // Extraer lat/lon de los puntos, downsample para performance
-            var pts = gpx.points;
-            var lats = [], lons = [];
-            var step = Math.max(1, Math.floor(pts.length / 400));
-            for (var i = 0; i < pts.length; i += step) {
-                var p = pts[i];
-                if (p && typeof p.lat === 'number' && typeof p.lon === 'number') {
-                    lats.push(p.lat);
-                    lons.push(p.lon);
-                }
+            mapEl.innerHTML = ''; // limpiar antes de que MapLibre cree el canvas
+            _rdRouteMapHandle = _rdBuildRaceDayMap(mapEl, records, { fullscreen: false });
+        };
+
+        window._rdOpenRouteMapFullscreen = function() {
+            var fs = document.getElementById('rd-route-map-fs');
+            var container = document.getElementById('rd-route-map-fs-container');
+            if (!fs || !container) return;
+            var strategy = _rdGetStrategy() || {};
+            var records = _rdGpxToRecords(strategy.gpx);
+            if (!records) return;
+            fs.classList.add('is-open');
+            // Limpiar handle previo del fullscreen
+            if (_rdRouteMapFsHandle) { try { _rdRouteMapFsHandle.remove(); } catch(_){} _rdRouteMapFsHandle = null; }
+            container.innerHTML = '';
+            _rdRouteMapFsHandle = _rdBuildRaceDayMap(container, records, { fullscreen: true });
+        };
+
+        window._rdCloseRouteMapFullscreen = function() {
+            var fs = document.getElementById('rd-route-map-fs');
+            if (!fs) return;
+            fs.classList.remove('is-open');
+            if (_rdRouteMapFsHandle) {
+                try { _rdRouteMapFsHandle.remove(); } catch(_){}
+                _rdRouteMapFsHandle = null;
             }
-            // Asegurar último punto
-            var last = pts[pts.length - 1];
-            if (last && typeof last.lat === 'number' && (lats[lats.length-1] !== last.lat)) {
-                lats.push(last.lat);
-                lons.push(last.lon);
-            }
-            if (lats.length < 2) {
-                mapEl.innerHTML = '<div class="rd-route-map-empty">GPX sin coordenadas válidas</div>';
-                return;
-            }
-            // Normalizar a viewbox 0..1000 x 0..600 manteniendo aspect ratio
-            var minLat = Math.min.apply(null, lats);
-            var maxLat = Math.max.apply(null, lats);
-            var minLon = Math.min.apply(null, lons);
-            var maxLon = Math.max.apply(null, lons);
-            var latRange = maxLat - minLat || 1e-6;
-            var lonRange = maxLon - minLon || 1e-6;
-            // Aspect correction: 1 grado lon ≈ cos(lat) × 1 grado lat
-            var latMid = (minLat + maxLat) / 2;
-            var cosL = Math.cos(latMid * Math.PI / 180);
-            lonRange = lonRange * cosL;
-            var VBW = 1000, VBH = 600, PAD = 30;
-            // Ajustar escala para que la ruta quepa en el viewbox manteniendo proporción
-            var scaleX = (VBW - 2 * PAD) / lonRange;
-            var scaleY = (VBH - 2 * PAD) / latRange;
-            var scale = Math.min(scaleX, scaleY);
-            var usedW = lonRange * scale;
-            var usedH = latRange * scale;
-            var offsetX = (VBW - usedW) / 2;
-            var offsetY = (VBH - usedH) / 2;
-            var path = '';
-            for (var k = 0; k < lats.length; k++) {
-                var x = offsetX + ((lons[k] - minLon) * cosL) * scale;
-                var y = offsetY + (maxLat - lats[k]) * scale; // invertir Y (lat sur arriba)
-                path += (k === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1) + ' ';
-            }
-            var startX = offsetX + ((lons[0] - minLon) * cosL) * scale;
-            var startY = offsetY + (maxLat - lats[0]) * scale;
-            var endX = offsetX + ((lons[lats.length-1] - minLon) * cosL) * scale;
-            var endY = offsetY + (maxLat - lats[lats.length-1]) * scale;
-            var svg = ''
-                + '<svg viewBox="0 0 ' + VBW + ' ' + VBH + '" xmlns="http://www.w3.org/2000/svg">'
-                +   '<defs>'
-                +     '<linearGradient id="rd-route-grad" x1="0%" y1="0%" x2="100%" y2="0%">'
-                +       '<stop offset="0%" stop-color="#22c55e"/>'
-                +       '<stop offset="50%" stop-color="#c9a84c"/>'
-                +       '<stop offset="100%" stop-color="#ef4444"/>'
-                +     '</linearGradient>'
-                +   '</defs>'
-                +   '<path d="' + path + '" fill="none" stroke="url(#rd-route-grad)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>'
-                +   '<circle cx="' + startX.toFixed(1) + '" cy="' + startY.toFixed(1) + '" r="14" fill="#22c55e" stroke="#fff" stroke-width="3"/>'
-                +   '<text x="' + startX.toFixed(1) + '" y="' + (startY - 24).toFixed(1) + '" fill="#22c55e" font-size="24" font-weight="900" text-anchor="middle" font-family="system-ui,sans-serif">START</text>'
-                +   '<circle cx="' + endX.toFixed(1) + '" cy="' + endY.toFixed(1) + '" r="14" fill="#ef4444" stroke="#fff" stroke-width="3"/>'
-                +   '<text x="' + endX.toFixed(1) + '" y="' + (endY - 24).toFixed(1) + '" fill="#ef4444" font-size="24" font-weight="900" text-anchor="middle" font-family="system-ui,sans-serif">META</text>'
-                + '</svg>';
-            mapEl.innerHTML = svg;
         };
 
         // ═════════════════════════════════════════════════════════════════════
