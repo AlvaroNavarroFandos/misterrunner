@@ -51043,18 +51043,36 @@
                 actionsEl.classList.add(cols);
             }
 
-            // Lista / summary. Álvaro: "si tienes estrategia que aparezca lo de
-            // la imagen que es el resumen perfecto, no quiero ver todos los
-            // avituallamientos uno a uno... si no hay estrategia que no salga
-            // nada solo los botones"
+            // Lista / summary / empty-state. 3 estados:
+            //  (1) con estrategia → summary (bloque LO QUE LLEVAS)
+            //  (2) con puntos sin estrategia → empty-state motivacional "Casi listo"
+            //  (3) sin puntos → empty-state motivacional "Genera tu estrategia"
+            // [p425.191] Álvaro: "si no hay estrategia generada algo de genera
+            // tu estrategia o algo asi". Los botones van SIEMPRE debajo (en el
+            // HTML el #rd-aid-actions está después de #rd-aid-list).
             var listEl = document.getElementById('rd-aid-list');
             if (listEl) {
                 if (hasSummary) {
                     var summaryHtml = (typeof _rdBuildNutriSummaryHTML === 'function') ? _rdBuildNutriSummaryHTML() : '';
                     listEl.innerHTML = summaryHtml || '';
+                } else if (count === 0) {
+                    listEl.innerHTML = ''
+                        + '<div class="rd-aid-empty-state">'
+                        +   '<div class="rd-aid-empty-state-ic">'
+                        +     '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="5" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>'
+                        +   '</div>'
+                        +   '<div class="rd-aid-empty-state-title">Genera tu estrategia nutricional</div>'
+                        +   '<div class="rd-aid-empty-state-txt">Añade los puntos reales de los avituallamientos de tu carrera y te asignaremos qué tomar en cada uno (gel, cafeína, sal, agua) según tu peso y tiempo objetivo.</div>'
+                        + '</div>';
                 } else {
-                    // Sin estrategia: no se muestra la lista uno a uno. Solo los botones.
-                    listEl.innerHTML = '';
+                    listEl.innerHTML = ''
+                        + '<div class="rd-aid-empty-state">'
+                        +   '<div class="rd-aid-empty-state-ic">'
+                        +     '<svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="currentColor" fill-opacity=".15"/></svg>'
+                        +   '</div>'
+                        +   '<div class="rd-aid-empty-state-title">Casi listo</div>'
+                        +   '<div class="rd-aid-empty-state-txt">Tienes <b>' + count + ' punto' + (count === 1 ? '' : 's') + '</b> añadido' + (count === 1 ? '' : 's') + '. Genera tu estrategia para ver qué tomar en cada avituallamiento.</div>'
+                        + '</div>';
                 }
             }
         };
