@@ -51904,6 +51904,9 @@
             try { if (typeof window._rdRenderPacePro === 'function') window._rdRenderPacePro(); } catch(_){}
             // [v2.30.1-p425.184] Estrategia 3 bloques de ritmo
             try { if (typeof window._rdRenderPacingBlocks === 'function') window._rdRenderPacingBlocks(); } catch(_){}
+            // [p425.194] Sincronizar modo (tabs activas + slider visible/oculto) + estado desplegable
+            try { if (typeof window._rdPrSyncMode === 'function') window._rdPrSyncMode(); } catch(_){}
+            try { if (typeof window._rdPrSyncOpen === 'function') window._rdPrSyncOpen(); } catch(_){}
             // [v2.30.1-p425.186] Sincronizar estado desplegable (el render del
             // mapa MapLibre se hace LAZY sólo cuando se despliega, para no
             // gastar tiles/conexión si el user no lo abre)
@@ -52131,8 +52134,25 @@
         // exacto, final objetivo o -3s si sensaciones buenas. Tiempo total
         // compensado para coincidir con objetivo.
         // ═════════════════════════════════════════════════════════════════════
-        var _RD_PB_START_DELTA = 3;  // s/km más lento en arranque (conservador)
-        var _RD_PB_FINAL_DELTA = -3; // s/km más rápido en final (sensaciones)
+        // [p425.194] Deltas ahora DINÁMICOS según strategy.pacingMode + strategy.pacingIntensity.
+        //  - 'even' (constante): delta arranque = 0, delta final = 0
+        //  - 'negative' (progresivo): arranque +X, final -X (X = intensity en s/km, 0-10)
+        //  - 'positive' (regresivo): arranque -X, final +X
+        // Álvaro: "que se pueda elegir si quieres progresivo o regresivo del 0 al 10%
+        // de variacion de ritmo y lo calcule de esa manera con una barra del 0-10
+        // para seleccionar como de progresivo o regresivo se quiere si no se ha
+        // elegido constante".
+        function _rdGetPacingDeltas() {
+            var strategy = _rdGetStrategy() || {};
+            var mode = strategy.pacingMode || 'negative'; // default progresivo (conservador)
+            var intensity = (strategy.pacingIntensity != null) ? strategy.pacingIntensity : 3; // s/km por defecto
+            // Clamp
+            intensity = Math.max(0, Math.min(10, Number(intensity) || 0));
+            if (mode === 'even') return { startDelta: 0, finalDelta: 0, mode: 'even', intensity: 0 };
+            if (mode === 'positive') return { startDelta: -intensity, finalDelta: +intensity, mode: 'positive', intensity: intensity };
+            // negative (progresivo)
+            return { startDelta: +intensity, finalDelta: -intensity, mode: 'negative', intensity: intensity };
+        }
 
         function _rdFmtPaceSecs(sec) {
             if (!sec || sec <= 0) return '—';
@@ -52153,9 +52173,9 @@
 
         window._rdRenderPacingBlocks = function() {
             var listEl = document.getElementById('rd-pb-list');
-            var subEl = document.getElementById('rd-pb-hdr-sub');
+            var subEl = document.getElementById('rd-pr-header-sub');
             var totalEl = document.getElementById('rd-pb-total');
-            var card = document.getElementById('rd-pacing-blocks-card');
+            var card = document.getElementById('rd-pr-card');
             if (!listEl || !card) return;
 
             var goalSecs = _rdGetTargetSecs();
@@ -52195,13 +52215,15 @@
             if (in2) { in2.value = cut2; in2.max = Math.floor(totalKm); }
             if (in1) in1.max = Math.floor(totalKm) - 2;
 
+            // [p425.194] Deltas dinámicos según modo + intensidad
+            var deltas = _rdGetPacingDeltas();
             // Calcular paces
             var objPace = goalSecs / totalKm;
             var km1 = cut1;
             var km2 = cut2 - cut1;
             var km3 = totalKm - cut2;
-            var pace1 = objPace + _RD_PB_START_DELTA;
-            var pace3 = objPace + _RD_PB_FINAL_DELTA;
+            var pace1 = objPace + deltas.startDelta;
+            var pace3 = objPace + deltas.finalDelta;
             // pace2 ajustado para que total = goalSecs
             var time1 = km1 * pace1;
             var time3 = km3 * pace3;
@@ -52215,17 +52237,28 @@
             // Header sub
             if (subEl) subEl.textContent = 'Obj ' + _rdFmtPaceSecs(objPace) + '/km · ' + _rdFmtDur(goalSecs);
 
-            // Bloques
+            // Bloques — hints dinámicos según modo
             var km1Str = (km1 % 1 === 0) ? km1.toFixed(0) : km1.toFixed(1);
             var km2Str = (km2 % 1 === 0) ? km2.toFixed(0) : km2.toFixed(1);
             var km3Str = (km3 % 1 === 0) ? km3.toFixed(0) : km3.toFixed(1);
+            var startHint, finalHint;
+            if (deltas.mode === 'even') {
+                startHint = 'A ritmo objetivo · mantén constante';
+                finalHint = 'A ritmo objetivo · mantén constante';
+            } else if (deltas.mode === 'negative') {
+                startHint = '+' + deltas.intensity + '"/km sobre objetivo · no te quemes';
+                finalHint = '-' + deltas.intensity + '"/km si vas bien · si no, mantén';
+            } else { // positive
+                startHint = '-' + deltas.intensity + '"/km fuerte de salida';
+                finalHint = '+' + deltas.intensity + '"/km · aguanta hasta meta';
+            }
             var blocks = [
                 {
                     cls: 'is-start',
                     icon: '🚀',
-                    name: 'Arranque contenido',
+                    name: 'Arranque',
                     range: 'Km 0 — ' + cut1 + ' · ' + km1Str + ' km',
-                    hint: '+' + _RD_PB_START_DELTA + '"/km sobre objetivo · no te quemes',
+                    hint: startHint,
                     pace: _rdFmtPaceSecs(pace1),
                     time: _rdFmtDur(time1)
                 },
@@ -52243,7 +52276,7 @@
                     icon: '🔥',
                     name: 'Sensaciones',
                     range: 'Km ' + cut2 + ' — ' + totalKm.toFixed(2).replace(/\.00$/, '') + ' · ' + km3Str + ' km',
-                    hint: _RD_PB_FINAL_DELTA + '"/km si vas bien · si no, mantén objetivo',
+                    hint: finalHint,
                     pace: _rdFmtPaceSecs(pace3),
                     time: _rdFmtDur(time3)
                 }
@@ -52286,6 +52319,71 @@
             _rdSaveToStorage(strategy);
             window._rdRenderPacingBlocks();
             if (window.fxToast) window.fxToast('Estrategia actualizada', { variant: 'success', duration: 2500 });
+        };
+
+        // [p425.194] Toggle colapsar/desplegar el bloque Estrategia de ritmo
+        // (persistencia en strategy.pacingExpanded, default false = colapsado)
+        window._rdPrToggle = function() {
+            var card = document.getElementById('rd-pr-card');
+            if (!card) return;
+            var open = !card.classList.contains('is-open');
+            card.classList.toggle('is-open', open);
+            try {
+                var strategy = _rdGetStrategy() || {};
+                strategy.pacingExpanded = open;
+                _rdSaveToStorage(strategy);
+            } catch(_){}
+        };
+        window._rdPrSyncOpen = function() {
+            var card = document.getElementById('rd-pr-card');
+            if (!card) return;
+            var strategy = _rdGetStrategy() || {};
+            if (strategy.pacingExpanded === true) card.classList.add('is-open');
+            else card.classList.remove('is-open');
+        };
+
+        // [p425.194] Cambiar modo (negative/even/positive) — actualiza tabs,
+        // visibilidad del slider de intensidad, recalcula paces y persiste.
+        window._rdPrSetMode = function(mode) {
+            if (mode !== 'negative' && mode !== 'even' && mode !== 'positive') return;
+            var strategy = _rdGetStrategy() || {};
+            strategy.pacingMode = mode;
+            if (strategy.pacingIntensity == null) strategy.pacingIntensity = 3;
+            _rdSaveToStorage(strategy);
+            window._rdPrSyncMode();
+            window._rdRenderPacingBlocks();
+        };
+        window._rdPrSyncMode = function() {
+            var strategy = _rdGetStrategy() || {};
+            var mode = strategy.pacingMode || 'negative';
+            var intensity = (strategy.pacingIntensity != null) ? strategy.pacingIntensity : 3;
+            // Tabs activos
+            var tabs = document.querySelectorAll('#rd-pr-mode-seg .rd-pr-mode-tab');
+            tabs.forEach(function(t){
+                if (t.getAttribute('data-mode') === mode) t.classList.add('active');
+                else t.classList.remove('active');
+            });
+            // Slider visible solo si no es constante
+            var intEl = document.getElementById('rd-pr-intensity');
+            var slider = document.getElementById('rd-pr-intensity-slider');
+            var valLbl = document.getElementById('rd-pr-intensity-val');
+            if (intEl) intEl.classList.toggle('is-hidden', mode === 'even');
+            if (slider) slider.value = intensity;
+            if (valLbl) valLbl.textContent = intensity + '"/km';
+        };
+
+        // [p425.194] Slider intensidad (0-10). Álvaro: "del 0 al 10 de variacion
+        // de ritmo y lo calcule de esa manera con una barra del 0-10".
+        // Unidad: SEGUNDOS/km (no porcentaje real, pero "intensidad" como
+        // concepto pedía). Para 4'25"/km un valor 3 = ~1.1% variación.
+        window._rdPrIntensityChange = function(val) {
+            var intensity = Math.max(0, Math.min(10, parseInt(val, 10) || 0));
+            var valLbl = document.getElementById('rd-pr-intensity-val');
+            if (valLbl) valLbl.textContent = intensity + '"/km';
+            var strategy = _rdGetStrategy() || {};
+            strategy.pacingIntensity = intensity;
+            _rdSaveToStorage(strategy);
+            window._rdRenderPacingBlocks();
         };
 
 
