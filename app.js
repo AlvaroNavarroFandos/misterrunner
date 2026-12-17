@@ -52527,16 +52527,28 @@
                         var localTs = (local && local._updatedAt) ? new Date(local._updatedAt).getTime() : 0;
                         var remoteTs = remote._updatedAt ? new Date(remote._updatedAt).getTime() : 0;
                         if (!local || remoteTs > localTs) {
-                            // Remoto es más nuevo → adoptar
-                            localStorage.setItem(_rdStorageKey(), JSON.stringify(remote));
-                            if (window.profileData) window.profileData.raceStrategy = remote;
+                            // [p425.193] MERGE en vez de REPLACE. Álvaro: "cada
+                            // vez que cierras la app del todo se borra la
+                            // estrategia". Bug: _rdSaveToSupabase solo persiste
+                            // aidStations/splits/raceInfo/gpx pero NO los
+                            // campos derivados del cliente (nutritionSummary,
+                            // weightKg, pacingCuts, paceMode, recorridoExpanded).
+                            // Al adoptar el remoto tal cual se perdían esos.
+                            // Fix: Object.assign preserva campos locales que
+                            // el remoto no trae (las props del remoto sobreescriben
+                            // solo las keys que SÍ vienen - aidStations, splits
+                            // nuevos del server - y las nutri/weightKg/pacing/etc.
+                            // que son client-only se preservan del local).
+                            var merged = Object.assign({}, local || {}, remote);
+                            localStorage.setItem(_rdStorageKey(), JSON.stringify(merged));
+                            if (window.profileData) window.profileData.raceStrategy = merged;
                             // Re-render si el sheet ya está abierto
                             var loaded = document.getElementById('raceday-loaded-state');
                             if (loaded && loaded.style.display !== 'none') {
                                 try { window._raceDayRenderLoaded(); } catch(_){}
                             }
                             try { window._raceDayRefreshRow(); } catch(_){}
-                            console.log('[Race Day] Sync desde Supabase aplicado (remoto más nuevo)');
+                            console.log('[Race Day] Sync desde Supabase aplicado con merge (preserva nutritionSummary/weightKg/pacingCuts locales)');
                         } else if (local && localTs > remoteTs) {
                             // Local es más nuevo → push
                             _rdSaveToSupabase(local);
