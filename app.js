@@ -49781,6 +49781,53 @@
         // Alvaro: "un bloque con el resumen de los geles con y sin cafeina y sales
         // que tengo que llevar". Se inyecta ARRIBA del listado si existe
         // strategy.nutritionSummary (es decir, tras Calcular estrategia).
+        // [p425.189] Helpers SVG para iconos premium (gel verde Prozis, gel
+        // cafeína color coca-cola oscuro, salero). Álvaro: "los iconos de los
+        // geles sin cafeina me gustaban mas los de antes svg de barrita verde,
+        // con cafeina barrita color coca cola y sales lo que habia tambien
+        // mejor que el zumo el rayo y tal queda mas pro tanto en resumen como
+        // en header". Formato: sachet vertical 24x32 con tapa dentada + cuerpo
+        // de color + highlight brillante. Salero: tapa perforada + cuerpo con
+        // granos dentro. Diseñados para verse bien en tamaños 13-28px.
+        function _rdSvgGelNormal(h) {
+            h = h || 20;
+            var w = Math.round(h * 0.75);
+            return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 24 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle;">'
+                 + '<rect x="4" y="4" width="16" height="26" rx="2" fill="#22c55e"/>'
+                 + '<path d="M4 4 L6 1 L8 4 L10 1 L12 4 L14 1 L16 4 L18 1 L20 4 Z" fill="#15803d"/>'
+                 + '<rect x="6.2" y="8" width="2.4" height="17" rx="1.2" fill="rgba(255,255,255,.45)"/>'
+                 + '</svg>';
+        }
+        function _rdSvgGelCaffeine(h) {
+            h = h || 20;
+            var w = Math.round(h * 0.75);
+            return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 24 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle;">'
+                 + '<rect x="4" y="4" width="16" height="26" rx="2" fill="#3b1a0a"/>'
+                 + '<path d="M4 4 L6 1 L8 4 L10 1 L12 4 L14 1 L16 4 L18 1 L20 4 Z" fill="#1a0906"/>'
+                 + '<rect x="6.2" y="8" width="2.4" height="17" rx="1.2" fill="rgba(255,255,255,.28)"/>'
+                 + '</svg>';
+        }
+        function _rdSvgSalt(h) {
+            h = h || 20;
+            var w = Math.round(h * 0.75);
+            return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 24 32" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:inline-block;vertical-align:middle;">'
+                 + '<rect x="6" y="3" width="12" height="7" rx="2" fill="#94a3b8" stroke="#64748b" stroke-width=".7"/>'
+                 + '<circle cx="9" cy="6.5" r=".8" fill="#1e293b"/>'
+                 + '<circle cx="12" cy="6.5" r=".8" fill="#1e293b"/>'
+                 + '<circle cx="15" cy="6.5" r=".8" fill="#1e293b"/>'
+                 + '<path d="M7 10 Q7 9 8 9 L16 9 Q17 9 17 10 L17 28 Q17 30 15 30 L9 30 Q7 30 7 28 Z" fill="#f1f5f9" stroke="#94a3b8" stroke-width=".7"/>'
+                 + '<circle cx="9.5" cy="15" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '<circle cx="13" cy="17" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '<circle cx="11" cy="19" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '<circle cx="14" cy="21" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '<circle cx="10" cy="23" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '<circle cx="13" cy="25" r=".8" fill="#fff" stroke="#cbd5e1" stroke-width=".3"/>'
+                 + '</svg>';
+        }
+        window._rdSvgGelNormal = _rdSvgGelNormal;
+        window._rdSvgGelCaffeine = _rdSvgGelCaffeine;
+        window._rdSvgSalt = _rdSvgSalt;
+
         function _rdBuildNutriSummaryHTML() {
             var strategy = _rdGetStrategy() || {};
             var s = strategy.nutritionSummary;
@@ -49795,7 +49842,8 @@
                 for (var p = 0; p < s.pointsDetail.length; p++) {
                     var pt = s.pointsDetail[p];
                     var kmStr = (pt.km % 1 === 0) ? pt.km.toFixed(0) : pt.km.toFixed(1);
-                    var typeIcon = pt.isCaffeine ? '⚡' : '🧃';
+                    // [p425.189] SVG premium en vez de emoji ⚡/🧃
+                    var typeIcon = pt.isCaffeine ? _rdSvgGelCaffeine(16) : _rdSvgGelNormal(16);
                     var typeLbl = pt.isCaffeine ? 'Cafeína' : 'Normal';
                     var typeClass = pt.isCaffeine ? 'is-caf' : 'is-normal';
                     pointsHtml += '<div class="rd-nutri-sum-point ' + typeClass + '">'
@@ -49816,17 +49864,17 @@
                 +   '</div>'
                 +   '<div class="rd-nutri-sum-grid">'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">🧃</div>'
+                +       '<div class="rd-nutri-sum-ic">' + _rdSvgGelNormal(28) + '</div>'
                 +       '<div class="rd-nutri-sum-n">' + (s.gelsNormal || 0) + '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Geles normales</div>'
                 +     '</div>'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">⚡</div>'
+                +       '<div class="rd-nutri-sum-ic">' + _rdSvgGelCaffeine(28) + '</div>'
                 +       '<div class="rd-nutri-sum-n">' + (s.gelsCaffeine || 0) + '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Geles cafeína</div>'
                 +     '</div>'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">🧂</div>'
+                +       '<div class="rd-nutri-sum-ic">' + _rdSvgSalt(28) + '</div>'
                 +       '<div class="rd-nutri-sum-n">' + (s.salts || 0) + '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Cápsulas sal</div>'
                 +     '</div>'
@@ -50954,23 +51002,33 @@
                         sub.innerHTML = '';
                         sub.textContent = count + ' puntos · solo agua';
                     } else {
+                        // [p425.189] Pills con SVG premium (gel verde Prozis +
+                        // gel cafeína coca-cola + salero), tamaño 13px para pill
+                        // compacto en el header.
                         var pills = '<div class="rd-aid-sub-pills">';
-                        if (t.gel > 0)       pills += '<span class="rd-aid-sub-pill t-gel" title="Geles normales"><span class="emoji">🧃</span>' + t.gel + '</span>';
-                        if (t.caffeine > 0)  pills += '<span class="rd-aid-sub-pill t-caffeine" title="Geles con cafeína"><span class="emoji">⚡</span>' + t.caffeine + '</span>';
-                        if (t.salts > 0)     pills += '<span class="rd-aid-sub-pill t-salts" title="Cápsulas de sal"><span class="emoji">🧂</span>' + t.salts + '</span>';
+                        if (t.gel > 0)       pills += '<span class="rd-aid-sub-pill t-gel" title="Geles normales">' + _rdSvgGelNormal(13) + t.gel + '</span>';
+                        if (t.caffeine > 0)  pills += '<span class="rd-aid-sub-pill t-caffeine" title="Geles con cafeína">' + _rdSvgGelCaffeine(13) + t.caffeine + '</span>';
+                        if (t.salts > 0)     pills += '<span class="rd-aid-sub-pill t-salts" title="Cápsulas de sal">' + _rdSvgSalt(13) + t.salts + '</span>';
                         pills += '</div>';
                         sub.innerHTML = pills;
                     }
                 }
             }
 
-            // Botones dinámicos
+            // Botones dinámicos (labels + visibility + clase variant)
             var actionsEl = document.getElementById('rd-aid-actions');
+            var btnEdit = document.getElementById('rd-aid-btn-edit');
             var btnEditLbl = document.getElementById('rd-aid-btn-edit-lbl');
             var btnCalc = document.getElementById('rd-aid-btn-calc');
             var btnCalcLbl = document.getElementById('rd-aid-btn-calc-lbl');
             if (btnEditLbl) {
                 btnEditLbl.textContent = (count === 0) ? 'Añadir puntos' : 'Editar puntos';
+            }
+            if (btnEdit) {
+                // [p425.189] Variant primary (morado, "Añadir puntos") vs edit (rojo, "Editar puntos")
+                // para que visualmente comunique si vas a crear o a borrar/re-meter.
+                btnEdit.classList.remove('is-primary', 'is-edit');
+                btnEdit.classList.add(count === 0 ? 'is-primary' : 'is-edit');
             }
             if (btnCalc) {
                 btnCalc.style.display = (count === 0) ? 'none' : '';
