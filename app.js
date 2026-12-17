@@ -51621,12 +51621,17 @@
             }
 
             // Stats
+            // [p425.187] Ahora los elementos sólo contienen el NÚMERO, las
+            // unidades ("km"/"m D+"/"m D−") están en el HTML del header para el
+            // layout premium verde (título + stats inline en 2ª línea estilo
+            // War Room). Álvaro: "los stats en una segunda linea sin aumentar
+            // la altura del bloque estilo war room".
             var statDist = document.getElementById('rd-stat-dist');
             var statGain = document.getElementById('rd-stat-gain');
             var statLoss = document.getElementById('rd-stat-loss');
-            if (statDist) statDist.textContent = strategy.gpx.totalKm.toFixed(1) + ' km';
-            if (statGain) statGain.textContent = '+' + strategy.gpx.elevGain + ' m';
-            if (statLoss) statLoss.textContent = '−' + strategy.gpx.elevLoss + ' m';
+            if (statDist) statDist.textContent = strategy.gpx.totalKm.toFixed(1);
+            if (statGain) statGain.textContent = '+' + strategy.gpx.elevGain;
+            if (statLoss) statLoss.textContent = '−' + strategy.gpx.elevLoss;
 
             // Chart
             var chartCtn = document.getElementById('rd-chart-container');
