@@ -50560,24 +50560,27 @@
             return items;
         }
 
-        // [p425.198] Checklist pre-race rediseñado por FASES + items CRÍTICOS.
-        // Álvaro: "los separamos por fases como dices tu y que cuenten mas en
-        // porcentaje". Añadidos: pulsómetro, crema antirozaduras, cascos.
-        // Eliminado: chip cronometraje. Renombrado: botellín, llegar al cajón.
-        // Items críticos (critical:true) pesan 2x en el cálculo del %.
+        // [p425.198] Checklist pre-race por FASES. Añadidos: pulsómetro, crema
+        // antirozaduras, cascos. Eliminado: chip cronometraje. Renombrado:
+        // botellín, llegar al cajón.
+        // [p425.199] SIMPLIFICADO: quitado concepto de "crítico" (y su peso 2x).
+        // Álvaro: "quita las estrellas de detras de los importantes y lo morado
+        // tambien, al final es un check list asi que vamos a quitar porcentajes
+        // raros y todo vale igual". Todos los items pesan 1, % = done/total.
+        // También cambiado emoji pulsómetro 💓 → ❤️ (corazón normal).
         var _RD_CHECKLIST_SECTIONS = [
             {
                 id: 'noche-antes',
                 label: 'La noche antes',
                 icon: '🌙',
                 items: [
-                    { id:'dorsal',       emo:'🎽', txt:'Dorsal + imperdibles', critical:true },
-                    { id:'zapas',        emo:'👟', txt:'Zapatillas de carrera escogidas', critical:true },
+                    { id:'dorsal',       emo:'🎽', txt:'Dorsal + imperdibles' },
+                    { id:'zapas',        emo:'👟', txt:'Zapatillas de carrera escogidas' },
                     { id:'outfit',       emo:'🧢', txt:'Ropa preparada según clima' },
                     { id:'geles',        emo:'🟩', txt:'Geles del cinturón contados' },
                     { id:'sales',        emo:'🧂', txt:'Cápsulas de sales' },
                     { id:'crema',        emo:'🩹', txt:'Crema antirozaduras' },
-                    { id:'cargar_reloj', emo:'⌚', txt:'Reloj cargado y con ruta', critical:true }
+                    { id:'cargar_reloj', emo:'⌚', txt:'Reloj cargado y con ruta' }
                 ]
             },
             {
@@ -50596,9 +50599,9 @@
                 items: [
                     { id:'transporte',   emo:'🚗', txt:'Transporte hasta la salida' },
                     { id:'cascos',       emo:'🎧', txt:'Cascos' },
-                    { id:'pulso',        emo:'💓', txt:'Pulsómetro puesto', critical:true },
+                    { id:'pulso',        emo:'❤️', txt:'Pulsómetro puesto' },
                     { id:'baño',         emo:'🚻', txt:'Baño 30 min antes de la salida' },
-                    { id:'llegada',      emo:'⏰', txt:'Llegar 45 min antes al cajón', critical:true }
+                    { id:'llegada',      emo:'⏰', txt:'Llegar 45 min antes al cajón' }
                 ]
             }
         ];
@@ -50611,20 +50614,14 @@
             window._rdChecklistItems = _RD_CHECKLIST_ITEMS;
             window._rdChecklistSections = _RD_CHECKLIST_SECTIONS;
         } catch(_){}
-        // Cálculo de peso para el %. Críticos pesan 2x.
-        function _rdChecklistItemWeight(it) {
-            return it && it.critical ? 2 : 1;
-        }
+        // [p425.199] Totales simples (sin pesos): todos los items cuentan igual.
         function _rdChecklistTotals() {
             var state = _rdGetChecklistState();
-            var totalW = 0, doneW = 0, totalN = 0, doneN = 0;
-            _RD_CHECKLIST_ITEMS.forEach(function(it){
-                var w = _rdChecklistItemWeight(it);
-                totalW += w; totalN++;
-                if (state[it.id]) { doneW += w; doneN++; }
-            });
-            var pct = totalW > 0 ? Math.round((doneW / totalW) * 100) : 0;
-            return { pct: pct, done: doneN, total: totalN, doneW: doneW, totalW: totalW };
+            var total = _RD_CHECKLIST_ITEMS.length;
+            var done = 0;
+            _RD_CHECKLIST_ITEMS.forEach(function(it){ if (state[it.id]) done++; });
+            var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+            return { pct: pct, done: done, total: total };
         }
         try { window._rdChecklistTotals = _rdChecklistTotals; } catch(_){}
 
@@ -50775,12 +50772,11 @@
                     +   '<div class="rd-wr-cl-sec-items">';
                 sec.items.forEach(function(it){
                     var isChecked = !!state[it.id];
-                    var crit = it.critical ? ' is-critical' : '';
                     html += ''
-                        + '<div class="rd-wr-cl-item' + (isChecked ? ' checked' : '') + crit + '" onclick="window._rdChecklistToggle && window._rdChecklistToggle(\'' + it.id + '\')">'
+                        + '<div class="rd-wr-cl-item' + (isChecked ? ' checked' : '') + '" onclick="window._rdChecklistToggle && window._rdChecklistToggle(\'' + it.id + '\')">'
                         +   '<div class="rd-wr-cl-box"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
                         +   '<div class="rd-wr-cl-emo">' + it.emo + '</div>'
-                        +   '<div class="rd-wr-cl-txt">' + it.txt + (it.critical ? '<span class="rd-wr-cl-crit" title="Crítico (pesa 2x en el %)">⭐</span>' : '') + '</div>'
+                        +   '<div class="rd-wr-cl-txt">' + it.txt + '</div>'
                         + '</div>';
                 });
                 html += '</div></div>';
