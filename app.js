@@ -49941,16 +49941,11 @@
                 if (window.fxToast) window.fxToast('Falta tiempo objetivo en el plan activo', { variant:'warn', duration:3500 });
                 return;
             }
-            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
-            if (!totalKm) {
-                var ap = _rdGetActivePlan();
-                if (ap) {
-                    var pd = String(ap.planDist || '').toLowerCase();
-                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
-                    else if (pd === 'half') totalKm = 21.097;
-                    else if (pd === '10k') totalKm = 10;
-                }
-            }
+            // [p425.195] Distancia OFICIAL en vez de la del GPX (ver _rdGetOfficialTotalKm).
+            // Los km de los avituallamientos manuales del user son oficiales
+            // (los organizadores los sitúan en km oficiales), así que todo el
+            // cálculo de ventana útil + pace + lastKm debe usar la oficial.
+            var totalKm = _rdGetOfficialTotalKm();
             var list = _rdAidGetList();
             if (list.length === 0) {
                 if (window.fxToast) window.fxToast('Primero añade los avituallamientos manuales (km reales de la carrera)', { variant:'warn', duration:5000 });
@@ -52134,6 +52129,30 @@
         // exacto, final objetivo o -3s si sensaciones buenas. Tiempo total
         // compensado para coincidir con objetivo.
         // ═════════════════════════════════════════════════════════════════════
+        // [p425.195] Distancia OFICIAL para cálculos de ritmo/nutrición (NO la del
+        // GPX que puede tener 43.4 km por ruido). Álvaro: "el gpx tiene 43.4km
+        // y el ritmo lo pone sobre eso y deberia ser siempre 42.197
+        // independientemente de que a veces los tracks no son super precisos
+        // que me he asustado con el 4.25 un poco, todo el tema del ritmo sobre
+        // la distancia oficial de maraton no sobre el gpx". Para marathon →
+        // 42.195, HM → 21.097, 10K → 10, 5K → 5. Fallback a gpx.totalKm solo
+        // si el plan no está disponible (el user ve 'raceDay' sin plan activo).
+        function _rdGetOfficialTotalKm() {
+            try {
+                var ap = _rdGetActivePlan();
+                if (ap) {
+                    var pd = String(ap.planDist || '').toLowerCase();
+                    if (pd.indexOf('marathon') === 0) return 42.195;
+                    if (pd === 'half') return 21.097;
+                    if (pd === '10k') return 10;
+                    if (pd === '5k') return 5;
+                }
+            } catch(_){}
+            var strategy = _rdGetStrategy() || {};
+            return (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
+        }
+        window._rdGetOfficialTotalKm = _rdGetOfficialTotalKm;
+
         // [p425.194] Deltas ahora DINÁMICOS según strategy.pacingMode + strategy.pacingIntensity.
         //  - 'even' (constante): delta arranque = 0, delta final = 0
         //  - 'negative' (progresivo): arranque +X, final -X (X = intensity en s/km, 0-10)
@@ -52180,17 +52199,8 @@
 
             var goalSecs = _rdGetTargetSecs();
             var strategy = _rdGetStrategy() || {};
-            var totalKm = (strategy.gpx && strategy.gpx.totalKm) ? strategy.gpx.totalKm : 0;
-            if (!totalKm) {
-                var ap = _rdGetActivePlan();
-                if (ap) {
-                    var pd = String(ap.planDist || '').toLowerCase();
-                    if (pd.indexOf('marathon') === 0) totalKm = 42.195;
-                    else if (pd === 'half') totalKm = 21.097;
-                    else if (pd === '10k') totalKm = 10;
-                    else if (pd === '5k') totalKm = 5;
-                }
-            }
+            // [p425.195] Usar distancia OFICIAL en vez de la del GPX para pace
+            var totalKm = _rdGetOfficialTotalKm();
             if (!goalSecs || !totalKm) {
                 card.style.display = 'none';
                 return;
