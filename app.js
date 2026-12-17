@@ -50951,12 +50951,26 @@
         }
 
         // Cuenta tipos across all aids (para subtítulo dinámico)
-        // [p425.188] Prioridad al modelo NUEVO (hasGel/gelCaffeine/hasSalt), con
-        // fallback al modelo viejo (types[]) para aids antiguos. Álvaro: "falta
-        // el icono y cantidad de sales" — el bug era que _rdAidComputeTotals
-        // leía solo a.types y los aids nuevos del algoritmo solo tienen flags
-        // boolean, así que la pill de sales nunca aparecía.
+        // [p425.196] FIX discrepancia header vs resumen. Si existe la estrategia
+        // calculada (nutritionSummary), usar SUS valores directamente para que
+        // el pill del header coincida siempre con el bloque "Lo que llevas".
+        // Álvaro: "discrepancia en la cantidad de geles y sales que hay que
+        // llevar entre el header y el bloque resumen, tiene que ser lo que dice
+        // el resumen que esta perfecto". Antes recontaba la lista entera con
+        // aids que podían tener flags viejos (types[]=['gel','caffeine',...]
+        // de puntos del pasado) mezclados con flags nuevos → inflaba el conteo
+        // del header. Ahora si hay estrategia, el summary es la fuente única de
+        // verdad; si no hay, fallback al conteo manual.
         function _rdAidComputeTotals(list) {
+            var strategy = _rdGetStrategy() || {};
+            if (strategy.nutritionSummary) {
+                var ns = strategy.nutritionSummary;
+                return {
+                    gel: ns.gelsNormal || 0,
+                    caffeine: ns.gelsCaffeine || 0,
+                    salts: ns.salts || 0
+                };
+            }
             var out = { gel: 0, caffeine: 0, salts: 0 };
             (list || []).forEach(function(a){
                 if (!a) return;
@@ -52244,8 +52258,14 @@
             var time2 = km2 * pace2;
             var totalCalc = time1 + time2 + time3;
 
-            // Header sub
-            if (subEl) subEl.textContent = 'Obj ' + _rdFmtPaceSecs(objPace) + '/km · ' + _rdFmtDur(goalSecs);
+            // [p425.196] Header sub premium: 2 pills (pace objetivo + meta duración)
+            if (subEl) {
+                var paceIcon = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>';
+                var timeIcon = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2.2"/></svg>';
+                subEl.innerHTML = ''
+                    + '<span class="rd-pr-sub-pill">' + paceIcon + '<span class="rd-pr-sub-pill-lbl">Pace</span>' + _rdFmtPaceSecs(objPace) + '/km</span>'
+                    + '<span class="rd-pr-sub-pill">' + timeIcon + '<span class="rd-pr-sub-pill-lbl">Meta</span>' + _rdFmtDur(goalSecs) + '</span>';
+            }
 
             // Bloques — hints dinámicos según modo
             var km1Str = (km1 % 1 === 0) ? km1.toFixed(0) : km1.toFixed(1);
