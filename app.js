@@ -49842,8 +49842,11 @@
                 for (var p = 0; p < s.pointsDetail.length; p++) {
                     var pt = s.pointsDetail[p];
                     var kmStr = (pt.km % 1 === 0) ? pt.km.toFixed(0) : pt.km.toFixed(1);
-                    // [p425.189] SVG premium en vez de emoji ⚡/🧃
-                    var typeIcon = pt.isCaffeine ? _rdSvgGelCaffeine(16) : _rdSvgGelNormal(16);
+                    // [p425.192] Mostrar gel + SAL (siempre juntos). Álvaro:
+                    // "en los avituallamientos a recordar falta el icono de la
+                    // sal al lado del del gel".
+                    var gelIcon = pt.isCaffeine ? _rdSvgGelCaffeine(16) : _rdSvgGelNormal(16);
+                    var typeIcon = '<span style="display:inline-flex;align-items:center;gap:3px;vertical-align:middle;">' + gelIcon + _rdSvgSalt(16) + '</span>';
                     var typeLbl = pt.isCaffeine ? 'Cafeína' : 'Normal';
                     var typeClass = pt.isCaffeine ? 'is-caf' : 'is-normal';
                     pointsHtml += '<div class="rd-nutri-sum-point ' + typeClass + '">'
@@ -49854,7 +49857,12 @@
                 }
                 pointsHtml += '</div>';
             }
-            var lastKmTxt = (s.lastKm != null) ? (' · últimos ' + (s.lastKm ? Math.round((42.195 - s.lastKm)) : '4-5') + ' km solo agua') : '';
+            // [p425.192] Layout nuevo: cada cell tiene un "top row" con icono+número
+            // en línea + label debajo. Reduce altura ~35%. Álvaro: "compactar la
+            // altura todo lo que podamos".
+            // [p425.192] Quitado footer con las normas (Gel+sal juntos · desde km X · etc.)
+            // porque Álvaro ya las sabe: "El texto de abajo con las normas lo podemos
+            // quitar porque ya las sabemos y no aporta nada".
             return ''
                 + '<div class="rd-nutri-sum">'
                 +   '<div class="rd-nutri-sum-hdr">'
@@ -49864,23 +49872,28 @@
                 +   '</div>'
                 +   '<div class="rd-nutri-sum-grid">'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">' + _rdSvgGelNormal(28) + '</div>'
-                +       '<div class="rd-nutri-sum-n">' + (s.gelsNormal || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-top">'
+                +         '<div class="rd-nutri-sum-ic">' + _rdSvgGelNormal(32) + '</div>'
+                +         '<div class="rd-nutri-sum-n">' + (s.gelsNormal || 0) + '</div>'
+                +       '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Geles normales</div>'
                 +     '</div>'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">' + _rdSvgGelCaffeine(28) + '</div>'
-                +       '<div class="rd-nutri-sum-n">' + (s.gelsCaffeine || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-top">'
+                +         '<div class="rd-nutri-sum-ic">' + _rdSvgGelCaffeine(32) + '</div>'
+                +         '<div class="rd-nutri-sum-n">' + (s.gelsCaffeine || 0) + '</div>'
+                +       '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Geles cafeína</div>'
                 +     '</div>'
                 +     '<div class="rd-nutri-sum-cell">'
-                +       '<div class="rd-nutri-sum-ic">' + _rdSvgSalt(28) + '</div>'
-                +       '<div class="rd-nutri-sum-n">' + (s.salts || 0) + '</div>'
+                +       '<div class="rd-nutri-sum-top">'
+                +         '<div class="rd-nutri-sum-ic">' + _rdSvgSalt(32) + '</div>'
+                +         '<div class="rd-nutri-sum-n">' + (s.salts || 0) + '</div>'
+                +       '</div>'
                 +       '<div class="rd-nutri-sum-lbl">Cápsulas sal</div>'
                 +     '</div>'
                 +   '</div>'
                 +   pointsHtml
-                +   '<div class="rd-nutri-sum-foot">Gel y sal SIEMPRE juntos · desde km ' + s.firstGelKm + lastKmTxt + ' · ' + s.liquidMlPerEvent + ' ml agua en TODOS los puntos</div>'
                 + '</div>';
         }
         window._rdBuildNutriSummaryHTML = _rdBuildNutriSummaryHTML;
