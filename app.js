@@ -50895,76 +50895,108 @@
         }
 
         // Cuenta tipos across all aids (para subtítulo dinámico)
+        // [p425.188] Prioridad al modelo NUEVO (hasGel/gelCaffeine/hasSalt), con
+        // fallback al modelo viejo (types[]) para aids antiguos. Álvaro: "falta
+        // el icono y cantidad de sales" — el bug era que _rdAidComputeTotals
+        // leía solo a.types y los aids nuevos del algoritmo solo tienen flags
+        // boolean, así que la pill de sales nunca aparecía.
         function _rdAidComputeTotals(list) {
             var out = { gel: 0, caffeine: 0, salts: 0 };
             (list || []).forEach(function(a){
-                if (!a || !a.types) return;
-                if (a.types.indexOf('gel') >= 0) out.gel++;
-                if (a.types.indexOf('caffeine') >= 0) out.caffeine++;
-                if (a.types.indexOf('salts') >= 0) out.salts++;
+                if (!a) return;
+                var hasNewFlags = (a.hasGel === true || a.hasSalt === true);
+                if (hasNewFlags) {
+                    if (a.hasGel && !a.gelCaffeine) out.gel++;
+                    if (a.hasGel && a.gelCaffeine) out.caffeine++;
+                    if (a.hasSalt) out.salts++;
+                } else if (Array.isArray(a.types)) {
+                    if (a.types.indexOf('gel') >= 0) out.gel++;
+                    if (a.types.indexOf('caffeine') >= 0) out.caffeine++;
+                    if (a.types.indexOf('salts') >= 0) out.salts++;
+                }
             });
             return out;
         }
 
+        // [p425.188] Renderer rediseñado con 3 estados (sin puntos / con puntos
+        // sin estrategia / con puntos y estrategia) y botones dinámicos.
+        // Álvaro: "si no has añadido puntos → añadir puntos, si has añadido ya
+        // → editar puntos. Botón generar estrategia solo si hay puntos y no hay
+        // estrategia; si ya se ha generado pasa a regenerar. Si tienes estrategia
+        // mostrar el resumen; si no hay estrategia no sale nada solo los botones".
         window._rdAidRender = function() {
             var list = _rdAidGetList();
             var count = list.length;
+            var strategy = _rdGetStrategy();
+            var hasSummary = !!(strategy && strategy.nutritionSummary);
 
-            // Badge count
+            // Badge count del header colapsado
             var badge = document.getElementById('rd-aid-count');
             if (badge) {
                 badge.textContent = String(count);
                 if (count === 0) badge.classList.add('zero'); else badge.classList.remove('zero');
             }
 
-            // [p97] Subtítulo dinámico con totales de gel/cafeína/sales (no cuenta
-            // agua/isotónica/sólido porque son avituallamientos oficiales que da
-            // la organización; el subtítulo muestra lo que Álvaro carga en el
-            // cinturón para tener la estrategia clara de un vistazo).
-            // [p99] Cambiado a mini pills coloreadas (V1) — más "de un vistazo".
+            // Subtitle del header (pills 3: normales + cafeína + sales)
+            // Si no hay puntos → hint. Con puntos sin estrategia → "N puntos añadidos".
+            // Con puntos + estrategia → pills con los totales de lo que llevas.
             var sub = document.getElementById('rd-aid-subtitle');
             if (sub) {
                 if (count === 0) {
                     sub.innerHTML = '';
-                    sub.textContent = 'Genera tu estrategia o añade puntos a mano';
+                    sub.textContent = 'Añade los puntos de avituallamiento de la carrera';
+                } else if (!hasSummary) {
+                    sub.innerHTML = '';
+                    sub.textContent = count + ' punto' + (count === 1 ? '' : 's') + ' añadido' + (count === 1 ? '' : 's') + ' · falta generar estrategia';
                 } else {
                     var t = _rdAidComputeTotals(list);
                     if (t.gel === 0 && t.caffeine === 0 && t.salts === 0) {
                         sub.innerHTML = '';
-                        sub.textContent = count + ' punto' + (count === 1 ? '' : 's') + ' · solo agua';
+                        sub.textContent = count + ' puntos · solo agua';
                     } else {
                         var pills = '<div class="rd-aid-sub-pills">';
-                        if (t.gel > 0)       pills += '<span class="rd-aid-sub-pill t-gel"><i class="rd-aid-gelbar"></i>' + t.gel + '</span>';
-                        if (t.caffeine > 0)  pills += '<span class="rd-aid-sub-pill t-caffeine"><i class="rd-aid-gelbar"></i>' + t.caffeine + '</span>';
-                        if (t.salts > 0)     pills += '<span class="rd-aid-sub-pill t-salts"><span class="emoji">🧂</span>' + t.salts + '</span>';
+                        if (t.gel > 0)       pills += '<span class="rd-aid-sub-pill t-gel" title="Geles normales"><span class="emoji">🧃</span>' + t.gel + '</span>';
+                        if (t.caffeine > 0)  pills += '<span class="rd-aid-sub-pill t-caffeine" title="Geles con cafeína"><span class="emoji">⚡</span>' + t.caffeine + '</span>';
+                        if (t.salts > 0)     pills += '<span class="rd-aid-sub-pill t-salts" title="Cápsulas de sal"><span class="emoji">🧂</span>' + t.salts + '</span>';
                         pills += '</div>';
                         sub.innerHTML = pills;
                     }
                 }
             }
 
-            // [p97] Toggle entre empty state (CTA "Generar estrategia") y loaded
-            // (botón "+" + lista). El body de la card renderiza ambos, JS controla
-            // display según si hay aids.
-            var emptyCta = document.getElementById('rd-aid-empty-cta');
-            var loadedWrap = document.getElementById('rd-aid-loaded-wrap');
-            if (emptyCta) emptyCta.style.display = (count === 0) ? '' : 'none';
-            if (loadedWrap) loadedWrap.style.display = (count === 0) ? 'none' : '';
+            // Botones dinámicos
+            var actionsEl = document.getElementById('rd-aid-actions');
+            var btnEditLbl = document.getElementById('rd-aid-btn-edit-lbl');
+            var btnCalc = document.getElementById('rd-aid-btn-calc');
+            var btnCalcLbl = document.getElementById('rd-aid-btn-calc-lbl');
+            if (btnEditLbl) {
+                btnEditLbl.textContent = (count === 0) ? 'Añadir puntos' : 'Editar puntos';
+            }
+            if (btnCalc) {
+                btnCalc.style.display = (count === 0) ? 'none' : '';
+            }
+            if (btnCalcLbl) {
+                btnCalcLbl.textContent = hasSummary ? 'Regenerar estrategia' : 'Generar estrategia';
+            }
+            if (actionsEl) {
+                // Layout: 1 columna si solo hay 1 botón visible, 2 columnas si hay 2
+                var cols = (count === 0) ? 'cols-1' : 'cols-2';
+                actionsEl.classList.remove('cols-1', 'cols-2');
+                actionsEl.classList.add(cols);
+            }
 
-            // Lista (solo se pinta si hay aids)
+            // Lista / summary. Álvaro: "si tienes estrategia que aparezca lo de
+            // la imagen que es el resumen perfecto, no quiero ver todos los
+            // avituallamientos uno a uno... si no hay estrategia que no salga
+            // nada solo los botones"
             var listEl = document.getElementById('rd-aid-list');
-            if (listEl && count > 0) {
-                // [p425.180] Summary card ARRIBA si Calcular estrategia ya pasó
-                var summaryHtml = (typeof _rdBuildNutriSummaryHTML === 'function') ? _rdBuildNutriSummaryHTML() : '';
-                // [p425.183] Cuando hay summary (estrategia calculada), OCULTAR la
-                // lista detallada de todos los avituallamientos 1 a 1. Álvaro:
-                // "no hace falta todo lo de abajo de todos los avituallamientos 1
-                // a 1, mejor ese cuadro resumen y ya una vez generada la estrategia".
-                // Para re-ajustar: "Vaciar todo" y volver a meter, o "+ Añadir punto".
-                if (summaryHtml) {
-                    listEl.innerHTML = summaryHtml;
+            if (listEl) {
+                if (hasSummary) {
+                    var summaryHtml = (typeof _rdBuildNutriSummaryHTML === 'function') ? _rdBuildNutriSummaryHTML() : '';
+                    listEl.innerHTML = summaryHtml || '';
                 } else {
-                    listEl.innerHTML = list.map(_rdAidBuildRowHTML).join('');
+                    // Sin estrategia: no se muestra la lista uno a uno. Solo los botones.
+                    listEl.innerHTML = '';
                 }
             }
         };
@@ -51160,6 +51192,38 @@
             window._rdAidRenderChartMarkers();
             try { if (typeof window._raceDayRenderLoaded === 'function') window._raceDayRenderLoaded(); } catch(_){}
             if (window.fxToast) window.fxToast('Avituallamientos vaciados');
+        };
+
+        // [p425.188] Handler del botón 1 (dinámico "Añadir puntos" / "Editar puntos").
+        // Álvaro: "si no has añadido puntos → añadir puntos como en la imagen y
+        // si has añadido ya los puntos que ponga editar puntos y si le das se
+        // borren los que hay y puedas volver a meterlos". Editar puntos = borrar
+        // lista + estrategia + abrir el modal de generar.
+        window._rdAidActionEdit = function() {
+            var list = _rdAidGetList();
+            if (list.length === 0) {
+                // Estado "Añadir puntos" → abre el modal de generación directamente
+                if (typeof window._rdAidOpenGenerate === 'function') window._rdAidOpenGenerate();
+                return;
+            }
+            // Estado "Editar puntos" → confirmar, borrar puntos+estrategia y abrir modal generate
+            if (!confirm('¿Editar los puntos? Se borrarán los ' + list.length + ' puntos actuales y la estrategia generada para que puedas volver a meterlos.')) return;
+            try {
+                _rdAidSaveList([]);
+                var strategy = _rdGetStrategy() || {};
+                if (strategy.nutritionSummary) {
+                    delete strategy.nutritionSummary;
+                    _rdSaveToStorage(strategy);
+                }
+            } catch(_){}
+            window._rdAidRender();
+            window._rdAidRenderChartMarkers();
+            try { if (typeof window._raceDayRenderLoaded === 'function') window._raceDayRenderLoaded(); } catch(_){}
+            // Abrir el modal de añadir puntos justo después (el user va a meterlos
+            // de nuevo, UX fluida sin pasos intermedios).
+            setTimeout(function(){
+                if (typeof window._rdAidOpenGenerate === 'function') window._rdAidOpenGenerate();
+            }, 150);
         };
 
         window._rdAidDeleteFromModal = function() {
