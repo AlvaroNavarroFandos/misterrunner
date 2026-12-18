@@ -50757,6 +50757,79 @@
 
         // Render del widget outfit dentro del sheet War Room. Puede recibir wx
         // desde el encadenado del widget clima; si no, no hace nada (esperar).
+        // [p425.202] SVG icons para la Recomendación (en lugar de emojis). Álvaro:
+        // "en vez de parte de arriba parte de abajo y tal separado por lineas
+        // gruesas o minibloques interiores de cada zona, sin titulos, mas
+        // compacto y con svg en vez de emojis".
+        function _rdOfSvgShirt(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgShirtLong(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M8 2v20a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V2"/>'
+                 + '<path d="M3 2h4l1 2h8l1-2h4l-1 7-3-1v2H7v-2l-3 1z"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgJacket(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M3 7l5-4h8l5 4v15H3z"/>'
+                 + '<path d="M12 3v19M8 3l4 4 4-4"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgShorts(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M4 3h16l-1.5 11H14l-2-7-2 7H5.5z"/>'
+                 + '<path d="M5.5 14h5l1 7H6zM13 14h5.5L18 21h-5z"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgPants(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M4 2h16l-1 20h-5l-2-13-2 13H5z"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgShoe(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M2 15h2l3-5 5-1 3 3h4l3 3v3H4a2 2 0 0 1-2-2z"/>'
+                 + '<path d="M7 10l-1-3M12 9l-1-3"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgDrop(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M12 2.5s7 7.5 7 12.5a7 7 0 1 1-14 0C5 10 12 2.5 12 2.5z"/>'
+                 + '</svg>';
+        }
+        function _rdOfSvgWind(h) {
+            h = h || 22;
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
+                 + '<path d="M3 8h12a3 3 0 1 0-3-3M3 12h17a3 3 0 1 1-3 3M3 16h8a3 3 0 1 0-3 3"/>'
+                 + '</svg>';
+        }
+        // Mapea un item de la rec (por su emoji o keyword) al SVG adecuado
+        function _rdOfItemSvg(it, section) {
+            var txt = (it && it.txt) ? it.txt.toLowerCase() : '';
+            if (section === 'zapas') return _rdOfSvgShoe(22);
+            if (txt.indexOf('chubasquero') >= 0 || txt.indexOf('impermeable') >= 0) return _rdOfSvgDrop(22);
+            if (txt.indexOf('cortavientos') >= 0 || txt.indexOf('viento') >= 0) return _rdOfSvgWind(22);
+            if (section === 'arriba') {
+                if (txt.indexOf('térmica') >= 0 || txt.indexOf('manga larga') >= 0) return _rdOfSvgShirtLong(22);
+                return _rdOfSvgShirt(22);
+            }
+            if (section === 'abajo') {
+                if (txt.indexOf('malla larga') >= 0 || txt.indexOf('térmica') >= 0) return _rdOfSvgPants(22);
+                return _rdOfSvgShorts(22);
+            }
+            return _rdOfSvgShirt(22);
+        }
+
         // [p425.201] Outfit con 2 PESTAÑAS: Recomendación + Mi outfit (elegido y guardado).
         // Álvaro: "doble pestaña, una llamada recomendacion y otra outfit elegido y que
         // se vea la del elegido". Mi outfit se persiste en strategy.chosenOutfit.
@@ -50858,7 +50931,7 @@
             var activeTab = s.outfitTab || (hasChosen ? 'chosen' : 'rec');
             if (activeTab !== 'rec' && activeTab !== 'chosen') activeTab = hasChosen ? 'chosen' : 'rec';
 
-            function _itemHtml(it, mode, section, idx) {
+            function _itemHtml(it, mode, section, idx, isFirstInSection) {
                 var tagHtml = '';
                 if (it.tag === 'top')       tagHtml = ' <span class="rd-wr-of-item-tag">Recomendada</span>';
                 else if (it.tag === 'alt')  tagHtml = ' <span class="rd-wr-of-item-tag is-alt">Alternativa</span>';
@@ -50874,8 +50947,8 @@
                     action = '<button type="button" class="rd-wr-of-item-act is-rm" title="Quitar" onclick="window._rdOutfitRemove(\'' + section + '\',' + idx + ')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
                 }
                 return ''
-                    + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + '">'
-                    +   '<div class="rd-wr-of-item-emo">' + it.emo + '</div>'
+                    + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + (isFirstInSection ? ' is-first-in-sec' : '') + '">'
+                    +   '<div class="rd-wr-of-item-ic">' + _rdOfItemSvg(it, section) + '</div>'
                     +   '<div style="flex:1;min-width:0;">'
                     +     '<div class="rd-wr-of-item-txt">' + it.txt + tagHtml + '</div>'
                     +     (it.sub ? '<div class="rd-wr-of-item-sub">' + it.sub + '</div>' : '')
@@ -50883,27 +50956,33 @@
                     +   action
                     + '</div>';
             }
+            // [p425.202] Sin títulos de sección — items flat con separador sutil entre secciones
             function _sectionsHtml(data, mode) {
-                var secs = [
-                    { id:'arriba', ic:'🔼', lbl:'Parte de arriba' },
-                    { id:'abajo',  ic:'🔽', lbl:'Parte de abajo' },
-                    { id:'zapas',  ic:'👟', lbl:'Zapatillas · Arsenal' }
-                ];
-                return secs.map(function(sec){
-                    var items = data[sec.id] || [];
-                    var itemsHtml = items.length > 0
-                        ? items.map(function(it, i){ return _itemHtml(it, mode, sec.id, i); }).join('')
-                        : (mode === 'rec'
-                            ? (sec.id === 'zapas' ? '<div class="rd-wr-of-empty">No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.</div>' : '<div class="rd-wr-of-empty">Sin sugerencias</div>')
-                            : '<div class="rd-wr-of-empty">No hay nada todavía — añade desde Recomendación</div>');
-                    return '<div class="rd-wr-of-sec">'
-                         +   '<div class="rd-wr-of-sec-hdr">'
-                         +     '<span class="rd-wr-of-sec-ic">' + sec.ic + '</span>'
-                         +     '<span class="rd-wr-of-sec-lbl">' + sec.lbl + '</span>'
-                         +   '</div>'
-                         +   '<div class="rd-wr-of-sec-items">' + itemsHtml + '</div>'
-                         + '</div>';
-                }).join('');
+                var sections = ['arriba', 'abajo', 'zapas'];
+                var html = '<div class="rd-wr-of-flat">';
+                var firstBlockRendered = false;
+                sections.forEach(function(secId){
+                    var items = data[secId] || [];
+                    if (items.length === 0) {
+                        // Solo mostrar empty state para zapas si no hay arsenal (importante)
+                        if (secId === 'zapas' && mode === 'rec') {
+                            if (firstBlockRendered) html += '<div class="rd-wr-of-sep"></div>';
+                            html += '<div class="rd-wr-of-empty">No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.</div>';
+                            firstBlockRendered = true;
+                        }
+                        return;
+                    }
+                    if (firstBlockRendered) html += '<div class="rd-wr-of-sep"></div>';
+                    firstBlockRendered = true;
+                    items.forEach(function(it, i){
+                        html += _itemHtml(it, mode, secId, i, false);
+                    });
+                });
+                if (!firstBlockRendered) {
+                    html += '<div class="rd-wr-of-empty">No hay nada todavía — añade desde Recomendación</div>';
+                }
+                html += '</div>';
+                return html;
             }
 
             // Header tabs + contador chosen
