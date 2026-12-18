@@ -50757,46 +50757,207 @@
 
         // Render del widget outfit dentro del sheet War Room. Puede recibir wx
         // desde el encadenado del widget clima; si no, no hace nada (esperar).
-        // [p425.200] Render outfit por 3 secciones (arriba/abajo/zapas).
+        // [p425.201] Outfit con 2 PESTAÑAS: Recomendación + Mi outfit (elegido y guardado).
+        // Álvaro: "doble pestaña, una llamada recomendacion y otra outfit elegido y que
+        // se vea la del elegido". Mi outfit se persiste en strategy.chosenOutfit.
+        // Items de Recomendación tienen botón "+" para añadirlos al elegido. Items de
+        // Mi outfit tienen botón "×" para quitarlos. Botón "Usar la recomendación" copia
+        // los items de la rec actual al chosen.
+
+        // Cache de la recomendación actual (para que los handlers "+" sepan qué añadir)
+        var _RD_OUTFIT_REC_CACHE = null;
+
+        function _rdChosenOutfitGet() {
+            var s = _rdGetStrategy() || {};
+            var co = s.chosenOutfit;
+            if (!co) return { arriba: [], abajo: [], zapas: [] };
+            return {
+                arriba: Array.isArray(co.arriba) ? co.arriba : [],
+                abajo:  Array.isArray(co.abajo)  ? co.abajo  : [],
+                zapas:  Array.isArray(co.zapas)  ? co.zapas  : []
+            };
+        }
+        function _rdChosenOutfitSave(co) {
+            var s = _rdGetStrategy() || {};
+            s.chosenOutfit = co;
+            _rdSaveToStorage(s);
+        }
+        function _rdChosenOutfitIsEmpty(co) {
+            co = co || _rdChosenOutfitGet();
+            return co.arriba.length === 0 && co.abajo.length === 0 && co.zapas.length === 0;
+        }
+        // Compara items por texto (clave única razonable)
+        function _rdChosenOutfitHas(section, txt) {
+            var co = _rdChosenOutfitGet();
+            if (!co[section]) return false;
+            for (var i = 0; i < co[section].length; i++) {
+                if (co[section][i].txt === txt) return true;
+            }
+            return false;
+        }
+        window._rdOutfitAddFromRec = function(section, idx) {
+            if (!_RD_OUTFIT_REC_CACHE || !_RD_OUTFIT_REC_CACHE[section]) return;
+            var it = _RD_OUTFIT_REC_CACHE[section][idx];
+            if (!it) return;
+            if (_rdChosenOutfitHas(section, it.txt)) return; // ya está
+            var co = _rdChosenOutfitGet();
+            co[section].push({ emo: it.emo, txt: it.txt, sub: it.sub || '', tag: it.tag || '' });
+            _rdChosenOutfitSave(co);
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitRemove = function(section, idx) {
+            var co = _rdChosenOutfitGet();
+            if (!co[section] || !co[section][idx]) return;
+            co[section].splice(idx, 1);
+            _rdChosenOutfitSave(co);
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitUseRecommendation = function() {
+            if (!_RD_OUTFIT_REC_CACHE) return;
+            var co = { arriba: [], abajo: [], zapas: [] };
+            ['arriba','abajo','zapas'].forEach(function(sec){
+                (_RD_OUTFIT_REC_CACHE[sec] || []).forEach(function(it){
+                    // Zapas: solo top + alt (lo relevante para carrera)
+                    if (sec === 'zapas' && it.tag && it.tag !== 'top' && it.tag !== 'alt') return;
+                    co[sec].push({ emo:it.emo, txt:it.txt, sub:it.sub || '', tag:it.tag || '' });
+                });
+            });
+            _rdChosenOutfitSave(co);
+            window._rdSetOutfitTab('chosen');
+            if (window.fxToast) window.fxToast('Outfit copiado de la recomendación', { variant:'success', duration:2500 });
+        };
+        window._rdOutfitClear = function() {
+            if (!confirm('¿Vaciar tu outfit elegido?')) return;
+            _rdChosenOutfitSave({ arriba: [], abajo: [], zapas: [] });
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdSetOutfitTab = function(tab) {
+            if (tab !== 'rec' && tab !== 'chosen') return;
+            var s = _rdGetStrategy() || {};
+            s.outfitTab = tab;
+            _rdSaveToStorage(s);
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+
+        // [p425.200/201] Render outfit por 3 secciones + 2 tabs.
         window._rdRenderOutfitWidget = function(wx) {
             var el = document.getElementById('rd-wr-outfit-content');
             if (!el) return;
+            // Cache del wx para que los handlers puedan re-renderizar
+            if (wx) window._RD_WX_CACHE = wx;
+            else wx = window._RD_WX_CACHE;
             if (!wx) { el.innerHTML = '<div class="rd-wr-of-empty">Esperando el clima para recomendarte outfit…</div>'; return; }
-            var o = _rdOutfitRules(wx);
-            if (!o) { el.innerHTML = '<div class="rd-wr-of-empty">Sin recomendaciones concretas.</div>'; return; }
-            function _buildItems(arr) {
-                return arr.map(function(it){
-                    return ''
-                        + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + '">'
-                        +   '<div class="rd-wr-of-item-emo">' + it.emo + '</div>'
-                        +   '<div style="flex:1;min-width:0;">'
-                        +     '<div class="rd-wr-of-item-txt">' + it.txt + (it.tag === 'top' ? ' <span class="rd-wr-of-item-tag">Recomendada</span>' : it.tag === 'alt' ? ' <span class="rd-wr-of-item-tag is-alt">Alternativa</span>' : '') + '</div>'
-                        +     (it.sub ? '<div class="rd-wr-of-item-sub">' + it.sub + '</div>' : '')
-                        +   '</div>'
-                        + '</div>';
+            var rec = _rdOutfitRules(wx);
+            if (!rec) { el.innerHTML = '<div class="rd-wr-of-empty">Sin recomendaciones concretas.</div>'; return; }
+            _RD_OUTFIT_REC_CACHE = rec;
+
+            var chosen = _rdChosenOutfitGet();
+            var hasChosen = !_rdChosenOutfitIsEmpty(chosen);
+            var s = _rdGetStrategy() || {};
+            // Tab activo por defecto: chosen si hay guardado, si no rec
+            var activeTab = s.outfitTab || (hasChosen ? 'chosen' : 'rec');
+            if (activeTab !== 'rec' && activeTab !== 'chosen') activeTab = hasChosen ? 'chosen' : 'rec';
+
+            function _itemHtml(it, mode, section, idx) {
+                var tagHtml = '';
+                if (it.tag === 'top')       tagHtml = ' <span class="rd-wr-of-item-tag">Recomendada</span>';
+                else if (it.tag === 'alt')  tagHtml = ' <span class="rd-wr-of-item-tag is-alt">Alternativa</span>';
+                var action = '';
+                if (mode === 'rec') {
+                    var already = _rdChosenOutfitHas(section, it.txt);
+                    if (already) {
+                        action = '<div class="rd-wr-of-item-act is-added" title="Ya en tu outfit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>';
+                    } else {
+                        action = '<button type="button" class="rd-wr-of-item-act is-add" title="Añadir a mi outfit" onclick="window._rdOutfitAddFromRec(\'' + section + '\',' + idx + ')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>';
+                    }
+                } else { // chosen
+                    action = '<button type="button" class="rd-wr-of-item-act is-rm" title="Quitar" onclick="window._rdOutfitRemove(\'' + section + '\',' + idx + ')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
+                }
+                return ''
+                    + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + '">'
+                    +   '<div class="rd-wr-of-item-emo">' + it.emo + '</div>'
+                    +   '<div style="flex:1;min-width:0;">'
+                    +     '<div class="rd-wr-of-item-txt">' + it.txt + tagHtml + '</div>'
+                    +     (it.sub ? '<div class="rd-wr-of-item-sub">' + it.sub + '</div>' : '')
+                    +   '</div>'
+                    +   action
+                    + '</div>';
+            }
+            function _sectionsHtml(data, mode) {
+                var secs = [
+                    { id:'arriba', ic:'🔼', lbl:'Parte de arriba' },
+                    { id:'abajo',  ic:'🔽', lbl:'Parte de abajo' },
+                    { id:'zapas',  ic:'👟', lbl:'Zapatillas · Arsenal' }
+                ];
+                return secs.map(function(sec){
+                    var items = data[sec.id] || [];
+                    var itemsHtml = items.length > 0
+                        ? items.map(function(it, i){ return _itemHtml(it, mode, sec.id, i); }).join('')
+                        : (mode === 'rec'
+                            ? (sec.id === 'zapas' ? '<div class="rd-wr-of-empty">No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.</div>' : '<div class="rd-wr-of-empty">Sin sugerencias</div>')
+                            : '<div class="rd-wr-of-empty">No hay nada todavía — añade desde Recomendación</div>');
+                    return '<div class="rd-wr-of-sec">'
+                         +   '<div class="rd-wr-of-sec-hdr">'
+                         +     '<span class="rd-wr-of-sec-ic">' + sec.ic + '</span>'
+                         +     '<span class="rd-wr-of-sec-lbl">' + sec.lbl + '</span>'
+                         +   '</div>'
+                         +   '<div class="rd-wr-of-sec-items">' + itemsHtml + '</div>'
+                         + '</div>';
                 }).join('');
             }
-            var secs = [
-                { id:'arriba', ic:'🔼', lbl:'Parte de arriba', items:o.arriba },
-                { id:'abajo',  ic:'🔽', lbl:'Parte de abajo', items:o.abajo },
-                { id:'zapas',  ic:'👟', lbl:'Zapatillas · Arsenal', items:o.zapas, emptyMsg:'No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.' }
-            ];
-            var html = '';
-            secs.forEach(function(sec){
-                html += '<div class="rd-wr-of-sec">'
-                      +   '<div class="rd-wr-of-sec-hdr">'
-                      +     '<span class="rd-wr-of-sec-ic">' + sec.ic + '</span>'
-                      +     '<span class="rd-wr-of-sec-lbl">' + sec.lbl + '</span>'
-                      +   '</div>'
-                      +   '<div class="rd-wr-of-sec-items">';
-                if (sec.items && sec.items.length > 0) {
-                    html += _buildItems(sec.items);
-                } else if (sec.emptyMsg) {
-                    html += '<div class="rd-wr-of-empty">' + sec.emptyMsg + '</div>';
+
+            // Header tabs + contador chosen
+            var totalChosen = chosen.arriba.length + chosen.abajo.length + chosen.zapas.length;
+            var tabsHtml = ''
+                + '<div class="rd-wr-of-tabs">'
+                +   '<button type="button" class="rd-wr-of-tab' + (activeTab === 'rec' ? ' is-active' : '') + '" onclick="window._rdSetOutfitTab(\'rec\')">'
+                +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 7 7 .6-5.3 4.7L18.2 22 12 18 5.8 22l1.5-7.7L2 9.6 9 9z"/></svg>'
+                +     '<span>Recomendación</span>'
+                +   '</button>'
+                +   '<button type="button" class="rd-wr-of-tab' + (activeTab === 'chosen' ? ' is-active' : '') + '" onclick="window._rdSetOutfitTab(\'chosen\')">'
+                +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+                +     '<span>Mi outfit</span>'
+                +     (totalChosen > 0 ? '<span class="rd-wr-of-tab-cnt">' + totalChosen + '</span>' : '')
+                +   '</button>'
+                + '</div>';
+
+            var bodyHtml = '';
+            if (activeTab === 'rec') {
+                bodyHtml = '<div class="rd-wr-of-body">' + _sectionsHtml(rec, 'rec') + '</div>';
+            } else {
+                // Chosen: empty state especial si está vacío
+                if (totalChosen === 0) {
+                    bodyHtml = ''
+                        + '<div class="rd-wr-of-body">'
+                        +   '<div class="rd-wr-of-chosen-empty">'
+                        +     '<div class="rd-wr-of-chosen-empty-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
+                        +     '<div class="rd-wr-of-chosen-empty-t">Aún no has elegido tu outfit</div>'
+                        +     '<div class="rd-wr-of-chosen-empty-s">Añade piezas una a una desde la pestaña Recomendación o copia la recomendación completa.</div>'
+                        +     '<button type="button" class="rd-wr-of-btn is-primary" onclick="window._rdOutfitUseRecommendation()">'
+                        +       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+                        +       '<span>Usar la recomendación</span>'
+                        +     '</button>'
+                        +   '</div>'
+                        + '</div>';
+                } else {
+                    bodyHtml = ''
+                        + '<div class="rd-wr-of-body">'
+                        +   _sectionsHtml(chosen, 'chosen')
+                        +   '<div class="rd-wr-of-footer">'
+                        +     '<button type="button" class="rd-wr-of-btn is-ghost" onclick="window._rdOutfitUseRecommendation()" title="Sobrescribir con la recomendación actual">'
+                        +       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>'
+                        +       '<span>Usar recomendación</span>'
+                        +     '</button>'
+                        +     '<button type="button" class="rd-wr-of-btn is-danger" onclick="window._rdOutfitClear()">'
+                        +       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg>'
+                        +       '<span>Vaciar</span>'
+                        +     '</button>'
+                        +   '</div>'
+                        + '</div>';
                 }
-                html += '</div></div>';
-            });
-            el.innerHTML = html;
+            }
+
+            el.innerHTML = tabsHtml + bodyHtml;
         };
 
         // [p425.198] Render del widget checklist POR FASES. Álvaro: "los
