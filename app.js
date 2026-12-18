@@ -10524,6 +10524,59 @@
     /* ── ZAPATILLAS ── */
     let shoes = [];
 
+    // [p425.203] CACHE LOCAL del Arsenal — Álvaro: "al abrir la app
+    // inmediatamente todos los datos de todo cargados". Álvaro ha visto el
+    // Arsenal vacío 2 veces porque _loadShoesFromSupabase tiene retries de
+    // 7.5s en cold start iOS. Mientras tanto shoes=[] y renderShoes pinta
+    // vacío. FIX: snapshot JSON en localStorage mr_shoes_cache_v1 tras cada
+    // carga/mutación Supabase. Al boot, antes de fetch, rehidratar shoes[]
+    // desde cache → renderShoes instantáneo con datos locales. Supabase
+    // llega después y reemplaza con la versión fresca (si hay). Los km
+    // SIEMPRE están a salvo en Supabase; esto es solo para que la UI nunca
+    // parpadee vacía.
+    var _MR_SHOES_CACHE_KEY = 'mr_shoes_cache_v1';
+    function _mrShoesSaveCache() {
+        try {
+            if (!Array.isArray(shoes)) return;
+            // Guardar solo datos esenciales (no photoUrl firmada, que caduca).
+            var snapshot = shoes.map(function(s){
+                if (!s) return null;
+                var out = {};
+                for (var k in s) {
+                    if (k === 'photoUrl') continue; // URL firmada caduca
+                    out[k] = s[k];
+                }
+                return out;
+            }).filter(Boolean);
+            localStorage.setItem(_MR_SHOES_CACHE_KEY, JSON.stringify({
+                ts: Date.now(),
+                items: snapshot
+            }));
+        } catch(e) { console.warn('[MR][shoes-cache] save fail:', e); }
+    }
+    function _mrShoesLoadCache() {
+        try {
+            var raw = localStorage.getItem(_MR_SHOES_CACHE_KEY);
+            if (!raw) return null;
+            var parsed = JSON.parse(raw);
+            if (!parsed || !Array.isArray(parsed.items)) return null;
+            return parsed.items;
+        } catch(e) { console.warn('[MR][shoes-cache] load fail:', e); return null; }
+    }
+    // Rehidratación inmediata al parse del script (antes de cualquier fetch).
+    // Si hay cache → shoes[] se pobla ya con los datos locales. Si Supabase
+    // llega después con cambios, _loadShoesFromSupabase lo reemplaza.
+    try {
+        var _mrCachedShoes = _mrShoesLoadCache();
+        if (_mrCachedShoes && _mrCachedShoes.length > 0) {
+            shoes = _mrCachedShoes;
+            console.log('[MR][shoes-cache] rehidratadas ' + shoes.length + ' zapas desde cache local');
+        }
+    } catch(_){}
+    // Exponer para debug + usos externos
+    window._mrShoesSaveCache = _mrShoesSaveCache;
+    window._mrShoesLoadCache = _mrShoesLoadCache;
+
     // [S26.B] ─── CATÁLOGO DE MARCAS Y MODELOS ─────────────────────────────
     // SHOE_BRAND_CATALOG: 10 marcas top + "Otra" como opción libre.
     // Cada marca: { key, name, wordmarkClass, microcopy }
@@ -18413,6 +18466,8 @@
             shoes = rows.map(_mapDbRowToShoe).filter(Boolean);
             window.__mrShoesLoadOk = true;  // [p105-fix3] marca que al menos 1 load exitoso
             console.log('[MR][S26.A] shoes cargadas desde BD: ' + shoes.length);
+            // [p425.203] Guardar snapshot local tras load exitoso para que el próximo cold start no parpadee vacío
+            try { _mrShoesSaveCache(); } catch(_){}
             try { if (typeof renderShoes === 'function') renderShoes(); } catch(_) {}
             return { ok: true, count: shoes.length };
         } catch(e) {
@@ -18431,6 +18486,12 @@
     // NO se dispara si el user simplemente no tiene shoes (load OK + [] vacío).
     window._openShoesSheetSafe = function() {
         try { openSheet('shoes-sheet'); } catch(_){}
+        // [p425.203] Pintar inmediatamente con lo que haya en memoria (cache o
+        // fresco de Supabase). Si shoes[] se rehidrató del localStorage cache
+        // al boot, el user ve sus zapas ya en el momento de abrir el sheet,
+        // sin esperar a los retries de Supabase. Álvaro: "al abrir la app
+        // inmediatamente todos los datos de todo cargados".
+        try { if (typeof renderShoes === 'function') renderShoes(); } catch(_) {}
         // Si el load inicial nunca completó, intentar recargar en background
         if (window.__mrShoesLoadOk !== true) {
             console.log('[MR][S26.A] shoes load no completó al boot, reintentando desde sheet open');
@@ -50931,21 +50992,14 @@
             var activeTab = s.outfitTab || (hasChosen ? 'chosen' : 'rec');
             if (activeTab !== 'rec' && activeTab !== 'chosen') activeTab = hasChosen ? 'chosen' : 'rec';
 
+            // [p425.203] Álvaro: "Lo de usar recomendacion nada de nada, esta
+            // bien que haya recomendacion pero nada mas". Fuera el botón "+"
+            // de Rec, fuera el "×" de Chosen (porque chosen ahora va al picker
+            // visual, no se gestiona como lista). Items de referencia pura.
             function _itemHtml(it, mode, section, idx, isFirstInSection) {
                 var tagHtml = '';
                 if (it.tag === 'top')       tagHtml = ' <span class="rd-wr-of-item-tag">Recomendada</span>';
                 else if (it.tag === 'alt')  tagHtml = ' <span class="rd-wr-of-item-tag is-alt">Alternativa</span>';
-                var action = '';
-                if (mode === 'rec') {
-                    var already = _rdChosenOutfitHas(section, it.txt);
-                    if (already) {
-                        action = '<div class="rd-wr-of-item-act is-added" title="Ya en tu outfit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>';
-                    } else {
-                        action = '<button type="button" class="rd-wr-of-item-act is-add" title="Añadir a mi outfit" onclick="window._rdOutfitAddFromRec(\'' + section + '\',' + idx + ')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>';
-                    }
-                } else { // chosen
-                    action = '<button type="button" class="rd-wr-of-item-act is-rm" title="Quitar" onclick="window._rdOutfitRemove(\'' + section + '\',' + idx + ')"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>';
-                }
                 return ''
                     + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + (isFirstInSection ? ' is-first-in-sec' : '') + '">'
                     +   '<div class="rd-wr-of-item-ic">' + _rdOfItemSvg(it, section) + '</div>'
@@ -50953,7 +51007,6 @@
                     +     '<div class="rd-wr-of-item-txt">' + it.txt + tagHtml + '</div>'
                     +     (it.sub ? '<div class="rd-wr-of-item-sub">' + it.sub + '</div>' : '')
                     +   '</div>'
-                    +   action
                     + '</div>';
             }
             // [p425.202] Sin títulos de sección — items flat con separador sutil entre secciones
@@ -50985,8 +51038,7 @@
                 return html;
             }
 
-            // Header tabs + contador chosen
-            var totalChosen = chosen.arriba.length + chosen.abajo.length + chosen.zapas.length;
+            // Header tabs (sin contador — chosenOutfit lista deprecado, picker visual en p425.204)
             var tabsHtml = ''
                 + '<div class="rd-wr-of-tabs">'
                 +   '<button type="button" class="rd-wr-of-tab' + (activeTab === 'rec' ? ' is-active' : '') + '" onclick="window._rdSetOutfitTab(\'rec\')">'
@@ -50996,7 +51048,6 @@
                 +   '<button type="button" class="rd-wr-of-tab' + (activeTab === 'chosen' ? ' is-active' : '') + '" onclick="window._rdSetOutfitTab(\'chosen\')">'
                 +     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
                 +     '<span>Mi outfit</span>'
-                +     (totalChosen > 0 ? '<span class="rd-wr-of-tab-cnt">' + totalChosen + '</span>' : '')
                 +   '</button>'
                 + '</div>';
 
@@ -51004,36 +51055,18 @@
             if (activeTab === 'rec') {
                 bodyHtml = '<div class="rd-wr-of-body">' + _sectionsHtml(rec, 'rec') + '</div>';
             } else {
-                // Chosen: empty state especial si está vacío
-                if (totalChosen === 0) {
-                    bodyHtml = ''
-                        + '<div class="rd-wr-of-body">'
-                        +   '<div class="rd-wr-of-chosen-empty">'
-                        +     '<div class="rd-wr-of-chosen-empty-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>'
-                        +     '<div class="rd-wr-of-chosen-empty-t">Aún no has elegido tu outfit</div>'
-                        +     '<div class="rd-wr-of-chosen-empty-s">Añade piezas una a una desde la pestaña Recomendación o copia la recomendación completa.</div>'
-                        +     '<button type="button" class="rd-wr-of-btn is-primary" onclick="window._rdOutfitUseRecommendation()">'
-                        +       '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
-                        +       '<span>Usar la recomendación</span>'
-                        +     '</button>'
-                        +   '</div>'
-                        + '</div>';
-                } else {
-                    bodyHtml = ''
-                        + '<div class="rd-wr-of-body">'
-                        +   _sectionsHtml(chosen, 'chosen')
-                        +   '<div class="rd-wr-of-footer">'
-                        +     '<button type="button" class="rd-wr-of-btn is-ghost" onclick="window._rdOutfitUseRecommendation()" title="Sobrescribir con la recomendación actual">'
-                        +       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>'
-                        +       '<span>Usar recomendación</span>'
-                        +     '</button>'
-                        +     '<button type="button" class="rd-wr-of-btn is-danger" onclick="window._rdOutfitClear()">'
-                        +       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg>'
-                        +       '<span>Vaciar</span>'
-                        +     '</button>'
-                        +   '</div>'
-                        + '</div>';
-                }
+                // [p425.203] Mi outfit: picker visual en construcción (p425.204).
+                // Mientras tanto placeholder con mensaje claro para no dejar a Álvaro
+                // en un estado intermedio. El modelo chosenOutfit lista se deprecará
+                // en favor de chosenOutfitVisual (manga/colores/estilo/zapas).
+                bodyHtml = ''
+                    + '<div class="rd-wr-of-body">'
+                    +   '<div class="rd-wr-of-chosen-empty">'
+                    +     '<div class="rd-wr-of-chosen-empty-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>'
+                    +     '<div class="rd-wr-of-chosen-empty-t">Picker visual en construcción</div>'
+                    +     '<div class="rd-wr-of-chosen-empty-s">En el próximo patch viene el editor completo estilo entrenamiento: preview SVG + manga + estilo (Lisa/V/H rayas) + colores camiseta/raya + pantalón corto/mallas + colores + calcetín cortos/largos + colores + chaleco + zapatillas del Arsenal. Elegirás tu outfit tal cual como al importar un entreno.</div>'
+                    +   '</div>'
+                    + '</div>';
             }
 
             el.innerHTML = tabsHtml + bodyHtml;
