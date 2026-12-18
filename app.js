@@ -51010,29 +51010,39 @@
                     + '</div>';
             }
             // [p425.202] Sin títulos de sección — items flat con separador sutil entre secciones
+            // [p425.204] Zapas usan el bloque premium del entreno (_mrBuildShoeRecHtml)
+            // Álvaro: "Recomendacion de zapatillas ojo que mejor tal y como está en el
+            // entreno seleccionado del día actual que queda un poco mas premium".
             function _sectionsHtml(data, mode) {
-                var sections = ['arriba', 'abajo', 'zapas'];
                 var html = '<div class="rd-wr-of-flat">';
                 var firstBlockRendered = false;
-                sections.forEach(function(secId){
+                // Arriba + abajo (texto + svg icon)
+                ['arriba', 'abajo'].forEach(function(secId){
                     var items = data[secId] || [];
-                    if (items.length === 0) {
-                        // Solo mostrar empty state para zapas si no hay arsenal (importante)
-                        if (secId === 'zapas' && mode === 'rec') {
-                            if (firstBlockRendered) html += '<div class="rd-wr-of-sep"></div>';
-                            html += '<div class="rd-wr-of-empty">No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.</div>';
-                            firstBlockRendered = true;
-                        }
-                        return;
-                    }
+                    if (items.length === 0) return;
                     if (firstBlockRendered) html += '<div class="rd-wr-of-sep"></div>';
                     firstBlockRendered = true;
                     items.forEach(function(it, i){
                         html += _itemHtml(it, mode, secId, i, false);
                     });
                 });
+                // Zapas: bloque premium del entreno (idéntico al que se ve en el entreno del día)
+                // Solo en modo rec (chosen deprecado, va al picker visual)
+                if (mode === 'rec') {
+                    if (firstBlockRendered) html += '<div class="rd-wr-of-sep"></div>';
+                    firstBlockRendered = true;
+                    try {
+                        if (typeof window._mrBuildShoeRecHtml === 'function') {
+                            html += '<div class="rd-wr-of-shoes-wrap">' + window._mrBuildShoeRecHtml({ type: 'race' }) + '</div>';
+                        } else {
+                            html += '<div class="rd-wr-of-empty">No se pudo cargar el Arsenal</div>';
+                        }
+                    } catch(e) {
+                        html += '<div class="rd-wr-of-empty">Error cargando Arsenal: ' + (e.message || e) + '</div>';
+                    }
+                }
                 if (!firstBlockRendered) {
-                    html += '<div class="rd-wr-of-empty">No hay nada todavía — añade desde Recomendación</div>';
+                    html += '<div class="rd-wr-of-empty">No hay nada todavía</div>';
                 }
                 html += '</div>';
                 return html;
