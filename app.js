@@ -50526,38 +50526,72 @@
         }
         try { window._rdFetchRaceWeather = _rdFetchRaceWeather; } catch(_){}
 
-        // Reglas outfit según temp, precip, viento. Retorna array de items:
-        //   [ {emo, txt, sub}, ... ]. Cada item = una pieza recomendada.
+        // [p425.200] Outfit por 3 SECCIONES (arriba / abajo / zapas) — sin
+        // complementos (gorra/gafas/guantes/gorro fuera). Álvaro: "Outfit
+        // sugerido olvidate de complementos, parte de arriba (camiseta, termica,
+        // chubasquero...), parte de abajo (pantalon corto, corto con malla, etc
+        // y con bolsillos para geles sales movil y tal) y zapatillas de las
+        // armas que tiene el usuario en armas elige las opciones que mejor vayan
+        // para la carrera igual que se recomiendan zapas para los entrenos".
+        // Retorna {arriba:[{emo,txt,sub}], abajo:[], zapas:[{emo,txt,sub,tag}]}.
         function _rdOutfitRules(wx) {
-            if (!wx) return [];
+            if (!wx) return null;
             var t = wx.tempMax;
             var precip = wx.precipProb || 0;
             var wind = wx.windMax || 0;
-            var items = [];
-            // Torso
-            if (t < 5) items.push({ emo:'🧥', txt:'Cortavientos térmico', sub:'Muy frío · capa exterior obligatoria' });
-            else if (t < 10) items.push({ emo:'👕', txt:'Manga larga técnica + chaleco', sub:'Frío · dos capas' });
-            else if (t < 15) items.push({ emo:'👕', txt:'Manga larga técnica ligera', sub:'Fresco · una capa suficiente' });
-            else if (t < 20) items.push({ emo:'👕', txt:'Camiseta técnica manga corta', sub:'Templado · zona confort' });
-            else if (t < 26) items.push({ emo:'👕', txt:'Camiseta técnica transpirable', sub:'Cálido · elige colores claros' });
-            else items.push({ emo:'👕', txt:'Camiseta técnica ultra-ligera', sub:'Muy cálido · cuidado con la hidratación' });
-            // Piernas
-            if (t < 10) items.push({ emo:'🦵', txt:'Malla larga térmica', sub:'Frío · protege articulaciones' });
-            else if (t < 16) items.push({ emo:'🦵', txt:'Malla 3/4 o corta larga', sub:'Fresco al inicio, calor luego' });
-            else items.push({ emo:'🩳', txt:'Pantalón corto técnico', sub:'Buena temperatura para short' });
-            // Extremidades por frío
-            if (t < 8) items.push({ emo:'🧤', txt:'Guantes ligeros', sub:'Manos frías al arrancar' });
-            if (t < 6) items.push({ emo:'🧢', txt:'Gorro fino / buff', sub:'Perderás calor por la cabeza' });
-            // Calor + sol
-            if (t >= 20) items.push({ emo:'🧢', txt:'Gorra técnica', sub:'Protección solar directa' });
-            if (t >= 22) items.push({ emo:'🕶️', txt:'Gafas de sol', sub:'Sol fuerte en la ruta' });
-            // Lluvia
-            if (precip >= 60) items.push({ emo:'🌧️', txt:'Cortavientos impermeable', sub:'Alta probabilidad de lluvia (' + precip + '%)' });
-            else if (precip >= 30) items.push({ emo:'💧', txt:'Cortavientos ligero por si acaso', sub:precip + '% de probabilidad de lluvia' });
-            // Viento fuerte
-            if (wind >= 25) items.push({ emo:'💨', txt:'Cortavientos ligero', sub:'Viento fuerte esperado (' + wind + ' km/h)' });
-            else if (wind >= 15 && t >= 15) items.push({ emo:'👓', txt:'Gafas neutras', sub:'Viento moderado — protege ojos' });
-            return items;
+            var arriba = [];
+            var abajo = [];
+
+            // === PARTE DE ARRIBA ===
+            if (t < 5)        arriba.push({ emo:'🧥', txt:'Camiseta térmica + cortavientos', sub:'Muy frío · 2 capas técnicas' });
+            else if (t < 10)  arriba.push({ emo:'🧥', txt:'Camiseta térmica manga larga', sub:'Frío · una capa técnica cálida' });
+            else if (t < 15)  arriba.push({ emo:'👕', txt:'Camiseta manga larga ligera', sub:'Fresco · una capa técnica' });
+            else if (t < 20)  arriba.push({ emo:'👕', txt:'Camiseta técnica manga corta', sub:'Templado · zona confort' });
+            else if (t < 26)  arriba.push({ emo:'👕', txt:'Camiseta técnica transpirable', sub:'Cálido · elige colores claros' });
+            else              arriba.push({ emo:'👕', txt:'Camiseta técnica ultra-ligera', sub:'Muy cálido · cuida la hidratación' });
+            // Capa extra por lluvia / viento (chubasquero)
+            if (precip >= 60) arriba.push({ emo:'🌧️', txt:'Chubasquero impermeable', sub:'Alta probabilidad de lluvia (' + precip + '%)' });
+            else if (precip >= 30) arriba.push({ emo:'💧', txt:'Chubasquero ligero por si acaso', sub:precip + '% de probabilidad de lluvia' });
+            else if (wind >= 25) arriba.push({ emo:'💨', txt:'Cortavientos ligero', sub:'Viento fuerte (' + wind + ' km/h)' });
+
+            // === PARTE DE ABAJO ===
+            // Hint fijo: bolsillos para geles/sales/móvil (crítico en carrera)
+            var bolsillos = 'Con bolsillos laterales para geles, sales y móvil';
+            if (t < 8)        abajo.push({ emo:'🦵', txt:'Malla larga térmica', sub:'Frío · protege articulaciones · ' + bolsillos });
+            else if (t < 14)  abajo.push({ emo:'🦵', txt:'Pantalón corto con malla larga', sub:'Fresco inicio, calor después · ' + bolsillos });
+            else if (t < 20)  abajo.push({ emo:'🩳', txt:'Pantalón corto técnico con malla', sub:'Templado · ' + bolsillos });
+            else              abajo.push({ emo:'🩳', txt:'Pantalón corto técnico ligero', sub:'Cálido · ' + bolsillos });
+
+            // === ZAPATILLAS DEL ARSENAL ===
+            var zapas = [];
+            try {
+                if (typeof _mrRecommendShoes === 'function') {
+                    var raceSess = { type: 'race' };
+                    var ranked = _mrRecommendShoes(raceSess) || [];
+                    // Priorizar top + alt (máx 3 total)
+                    var picked = ranked.filter(function(e){ return e.tag === 'top' || e.tag === 'alt'; });
+                    if (picked.length === 0) picked = ranked; // fallback: cualquiera
+                    for (var i = 0; i < Math.min(picked.length, 3); i++) {
+                        var entry = picked[i];
+                        var sh = entry.shoe || {};
+                        var name = '';
+                        if (sh.brand && sh.model) name = sh.brand + ' ' + sh.model;
+                        else if (sh.model) name = sh.model;
+                        else if (sh.name) name = sh.name;
+                        else if (sh.brand) name = sh.brand;
+                        else name = 'Zapatilla';
+                        var tagLbl = entry.tag === 'top' ? 'Recomendada' : (entry.tag === 'alt' ? 'Alternativa' : 'Sirve');
+                        var cat = sh.category ? sh.category : '';
+                        var km = (sh.kmTotal != null) ? Math.round(sh.kmTotal) + ' km rodados' : '';
+                        var subParts = [tagLbl];
+                        if (cat) subParts.push(cat);
+                        if (km) subParts.push(km);
+                        zapas.push({ emo:'👟', txt:name, sub:subParts.join(' · '), tag:entry.tag });
+                    }
+                }
+            } catch(_){}
+
+            return { arriba: arriba, abajo: abajo, zapas: zapas };
         }
 
         // [p425.198] Checklist pre-race por FASES. Añadidos: pulsómetro, crema
@@ -50579,7 +50613,6 @@
                     { id:'outfit',       emo:'🧢', txt:'Ropa preparada según clima' },
                     { id:'geles',        emo:'🟩', txt:'Geles del cinturón contados' },
                     { id:'sales',        emo:'🧂', txt:'Cápsulas de sales' },
-                    { id:'crema',        emo:'🩹', txt:'Crema antirozaduras' },
                     { id:'cargar_reloj', emo:'⌚', txt:'Reloj cargado y con ruta' }
                 ]
             },
@@ -50600,6 +50633,7 @@
                     { id:'transporte',   emo:'🚗', txt:'Transporte hasta la salida' },
                     { id:'cascos',       emo:'🎧', txt:'Cascos' },
                     { id:'pulso',        emo:'❤️', txt:'Pulsómetro puesto' },
+                    { id:'crema',        emo:'🩹', txt:'Crema antirozaduras' },
                     { id:'baño',         emo:'🚻', txt:'Baño 30 min antes de la salida' },
                     { id:'llegada',      emo:'⏰', txt:'Llegar 45 min antes al cajón' }
                 ]
@@ -50723,24 +50757,46 @@
 
         // Render del widget outfit dentro del sheet War Room. Puede recibir wx
         // desde el encadenado del widget clima; si no, no hace nada (esperar).
+        // [p425.200] Render outfit por 3 secciones (arriba/abajo/zapas).
         window._rdRenderOutfitWidget = function(wx) {
             var el = document.getElementById('rd-wr-outfit-content');
             if (!el) return;
             if (!wx) { el.innerHTML = '<div class="rd-wr-of-empty">Esperando el clima para recomendarte outfit…</div>'; return; }
-            var items = _rdOutfitRules(wx);
-            if (items.length === 0) { el.innerHTML = '<div class="rd-wr-of-empty">Sin recomendaciones concretas.</div>'; return; }
-            el.innerHTML = '<div class="rd-wr-of-list">'
-                + items.map(function(it){
+            var o = _rdOutfitRules(wx);
+            if (!o) { el.innerHTML = '<div class="rd-wr-of-empty">Sin recomendaciones concretas.</div>'; return; }
+            function _buildItems(arr) {
+                return arr.map(function(it){
                     return ''
-                        + '<div class="rd-wr-of-item">'
+                        + '<div class="rd-wr-of-item' + (it.tag === 'top' ? ' is-top' : it.tag === 'alt' ? ' is-alt' : '') + '">'
                         +   '<div class="rd-wr-of-item-emo">' + it.emo + '</div>'
                         +   '<div style="flex:1;min-width:0;">'
-                        +     '<div class="rd-wr-of-item-txt">' + it.txt + '</div>'
+                        +     '<div class="rd-wr-of-item-txt">' + it.txt + (it.tag === 'top' ? ' <span class="rd-wr-of-item-tag">Recomendada</span>' : it.tag === 'alt' ? ' <span class="rd-wr-of-item-tag is-alt">Alternativa</span>' : '') + '</div>'
                         +     (it.sub ? '<div class="rd-wr-of-item-sub">' + it.sub + '</div>' : '')
                         +   '</div>'
                         + '</div>';
-                }).join('')
-                + '</div>';
+                }).join('');
+            }
+            var secs = [
+                { id:'arriba', ic:'🔼', lbl:'Parte de arriba', items:o.arriba },
+                { id:'abajo',  ic:'🔽', lbl:'Parte de abajo', items:o.abajo },
+                { id:'zapas',  ic:'👟', lbl:'Zapatillas · Arsenal', items:o.zapas, emptyMsg:'No tienes zapatillas activas. Añade tu Arsenal en Runner → Arsenal.' }
+            ];
+            var html = '';
+            secs.forEach(function(sec){
+                html += '<div class="rd-wr-of-sec">'
+                      +   '<div class="rd-wr-of-sec-hdr">'
+                      +     '<span class="rd-wr-of-sec-ic">' + sec.ic + '</span>'
+                      +     '<span class="rd-wr-of-sec-lbl">' + sec.lbl + '</span>'
+                      +   '</div>'
+                      +   '<div class="rd-wr-of-sec-items">';
+                if (sec.items && sec.items.length > 0) {
+                    html += _buildItems(sec.items);
+                } else if (sec.emptyMsg) {
+                    html += '<div class="rd-wr-of-empty">' + sec.emptyMsg + '</div>';
+                }
+                html += '</div></div>';
+            });
+            el.innerHTML = html;
         };
 
         // [p425.198] Render del widget checklist POR FASES. Álvaro: "los
