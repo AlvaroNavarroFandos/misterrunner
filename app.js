@@ -51023,7 +51023,9 @@
         function _rdOutfitVisualDefaults() {
             return {
                 shirtSleeve: 'short',
+                shirtStyle: 'plain',
                 shirtColor1: '#F5F5F5',
+                shirtColor2: '#1C1C1E',
                 bottomsType: 'short',
                 shortsColor: '#1C1C1E',
                 sockType: 'short',
@@ -51049,13 +51051,17 @@
         function _rdOutfitBuildPreviewAct(d) {
             // Mapea nuestro draft a shape de "actividad" que entiende buildOutfitFull
             // Soporte vest: wizard usa null si no, string si sí
+            // [p425.206] Álvaro: "no deja elegir el tema de las rayas horizontales y
+            // verticales y es necesario que esten tambien". Añadido shirtStyle
+            // (plain/vstripes/vstripes-thin/hstripes/hstripes-thin) + shirtColor2.
             var vestVal = (d.vest && d.vest !== 'none') ? d.vest : null;
+            var style = d.shirtStyle || 'plain';
             return {
                 outfit: {
                     shirtSleeve: d.shirtSleeve || 'short',
-                    shirtStyle: 'plain',
+                    shirtStyle: style,
                     shirtColor1: d.shirtColor1 || '#F5F5F5',
-                    shirtColor2: null,
+                    shirtColor2: (style !== 'plain') ? (d.shirtColor2 || '#1C1C1E') : null,
                     bottomsType: d.bottomsType || 'short',
                     shortsColor: d.shortsColor || '#1C1C1E',
                     sockType: d.sockType || 'short',
@@ -51068,8 +51074,13 @@
         function _rdOutfitRenderPreview(d, big) {
             var act = _rdOutfitBuildPreviewAct(d);
             var html = (typeof buildOutfitFull === 'function') ? buildOutfitFull(act) : '';
-            var scale = big ? 3 : 2.3;
-            var size = big ? 180 : 130;
+            // [p425.206] Álvaro: "se corta el outfit, reducimos el tamaño del
+            // outfit un poco". buildOutfitFull suma ~90-100px nativos (camiseta
+            // 30 + bottoms 32 + socks 14 + shoes 14 + gaps), a scale 2.3 = ~225px.
+            // Reducido a scale 1.6 editing / 2.0 readonly para que entre bien
+            // en el container sin cortar. Padding extra para aire.
+            var scale = big ? 2.0 : 1.6;
+            var size = big ? 220 : 170;
             return '<div class="rd-wr-ofp-preview" style="height:' + size + 'px;">'
                  + '<div class="rd-wr-ofp-preview-inner" style="transform:scale(' + scale + ');transform-origin:center center;">' + html + '</div>'
                  + '</div>';
@@ -51181,10 +51192,27 @@
                         {value:'long',  label:'Larga'}
                     ])
                   + '</div>';
+            // [p425.206] Estilo camiseta: Lisa / V ancha / V fina / H ancha / H fina
+            var currentStyle = draft.shirtStyle || 'plain';
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Estilo</div>'
+                  + _rdOfBuildToggle('shirtStyle', currentStyle, [
+                        {value:'plain',          label:'Lisa'},
+                        {value:'vstripes',       label:'V ancha'},
+                        {value:'vstripes-thin',  label:'V fina'},
+                        {value:'hstripes',       label:'H ancha'},
+                        {value:'hstripes-thin',  label:'H fina'}
+                    ])
+                  + '</div>';
             // Color camiseta
             html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Color camiseta</div>'
                   + _rdOfBuildSwatches('shirtColor1', draft.shirtColor1, (typeof SHIRT_COLORS !== 'undefined' ? SHIRT_COLORS : []))
                   + '</div>';
+            // [p425.206] Color raya — solo si estilo != plain
+            if (currentStyle !== 'plain') {
+                html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Color raya</div>'
+                      + _rdOfBuildSwatches('shirtColor2', draft.shirtColor2 || '#1C1C1E', (typeof SHIRT_COLORS !== 'undefined' ? SHIRT_COLORS : []))
+                      + '</div>';
+            }
             // Pantalón
             html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Pantalón</div>'
                   + _rdOfBuildToggle('bottomsType', draft.bottomsType || 'short', [
