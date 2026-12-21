@@ -50822,37 +50822,67 @@
         // "en vez de parte de arriba parte de abajo y tal separado por lineas
         // gruesas o minibloques interiores de cada zona, sin titulos, mas
         // compacto y con svg en vez de emojis".
+        // [p425.205] Rediseño de SVGs camiseta/pantalón — Álvaro: "los iconos de
+        // parte de arriba y parte de abajo mejoralos un poco que no me gustan
+        // nada". Nuevos iconos más reconocibles: camiseta tipo deportiva con
+        // cuello en V + mangas marcadas, shorts tipo running con corte central.
         function _rdOfSvgShirt(h) {
             h = h || 22;
-            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
-                 + '<path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/>'
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 32 32" fill="currentColor" style="display:block;">'
+                 // Mangas cortas (triangulares)
+                 + '<path d="M4 8 L10 5 L11 12 L6 14 Z"/>'
+                 + '<path d="M28 8 L22 5 L21 12 L26 14 Z"/>'
+                 // Torso con cuello en V
+                 + '<path d="M10 5 L13 5 L16 9 L19 5 L22 5 L23 28 L9 28 Z"/>'
                  + '</svg>';
         }
         function _rdOfSvgShirtLong(h) {
             h = h || 22;
-            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
-                 + '<path d="M8 2v20a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V2"/>'
-                 + '<path d="M3 2h4l1 2h8l1-2h4l-1 7-3-1v2H7v-2l-3 1z"/>'
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 32 32" fill="currentColor" style="display:block;">'
+                 // Mangas largas
+                 + '<path d="M3 7 L10 5 L11 12 L10 26 L4 27 L2 26 L5 13 Z"/>'
+                 + '<path d="M29 7 L22 5 L21 12 L22 26 L28 27 L30 26 L27 13 Z"/>'
+                 // Torso con cuello en V
+                 + '<path d="M10 5 L13 5 L16 9 L19 5 L22 5 L23 28 L9 28 Z"/>'
                  + '</svg>';
         }
         function _rdOfSvgJacket(h) {
             h = h || 22;
-            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
-                 + '<path d="M3 7l5-4h8l5 4v15H3z"/>'
-                 + '<path d="M12 3v19M8 3l4 4 4-4"/>'
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 32 32" fill="currentColor" style="display:block;">'
+                 // Capucha
+                 + '<path d="M11 3 Q16 1 21 3 L22 7 L19 9 L13 9 L10 7 Z"/>'
+                 // Mangas largas
+                 + '<path d="M3 9 L9 7 L10 13 L9 27 L4 28 L2 27 L5 14 Z"/>'
+                 + '<path d="M29 9 L23 7 L22 13 L23 27 L28 28 L30 27 L27 14 Z"/>'
+                 // Torso con cremallera
+                 + '<path d="M9 7 L23 7 L24 29 L8 29 Z"/>'
+                 + '<rect x="15.3" y="9" width="1.4" height="19" fill="rgba(0,0,0,.35)"/>'
                  + '</svg>';
         }
         function _rdOfSvgShorts(h) {
             h = h || 22;
-            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
-                 + '<path d="M4 3h16l-1.5 11H14l-2-7-2 7H5.5z"/>'
-                 + '<path d="M5.5 14h5l1 7H6zM13 14h5.5L18 21h-5z"/>'
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 32 32" fill="currentColor" style="display:block;">'
+                 // Cintura
+                 + '<path d="M5 3 L27 3 L27 8 L5 8 Z" opacity=".55"/>'
+                 // Pernera izquierda
+                 + '<path d="M5 3 L16 3 L15 20 L6 20 Z"/>'
+                 // Pernera derecha
+                 + '<path d="M27 3 L16 3 L17 20 L26 20 Z"/>'
+                 // Corte central
+                 + '<path d="M16 3 L16 10" stroke="rgba(0,0,0,.4)" stroke-width="1"/>'
                  + '</svg>';
         }
         function _rdOfSvgPants(h) {
             h = h || 22;
-            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;">'
-                 + '<path d="M4 2h16l-1 20h-5l-2-13-2 13H5z"/>'
+            return '<svg width="' + h + '" height="' + h + '" viewBox="0 0 32 32" fill="currentColor" style="display:block;">'
+                 // Cintura
+                 + '<path d="M5 3 L27 3 L27 7 L5 7 Z" opacity=".55"/>'
+                 // Pierna izquierda (malla larga)
+                 + '<path d="M5 3 L16 3 L14 29 L7 29 Z"/>'
+                 // Pierna derecha
+                 + '<path d="M27 3 L16 3 L18 29 L25 29 Z"/>'
+                 // Costura central
+                 + '<path d="M16 3 L16 10" stroke="rgba(0,0,0,.4)" stroke-width="1"/>'
                  + '</svg>';
         }
         function _rdOfSvgShoe(h) {
@@ -50973,6 +51003,237 @@
             window._rdRenderOutfitWidget(window._RD_WX_CACHE);
         };
 
+        // [p425.205] PICKER VISUAL MI OUTFIT MVP (mismo flujo que al importar entreno).
+        // Modelo persistido en strategy.chosenOutfitVisual:
+        //   { shirtSleeve, shirtColor1, bottomsType, shortsColor, sockType,
+        //     socksColor, vest ('none'|'black'|'gray'|'cream'), shoeId }
+        // Estado en memoria (no persiste): _RD_OUTFIT_EDITING + _RD_OUTFIT_DRAFT
+        var _RD_OUTFIT_EDITING = false;
+        var _RD_OUTFIT_DRAFT = null;
+
+        function _rdOutfitVisualGet() {
+            var s = _rdGetStrategy() || {};
+            return s.chosenOutfitVisual || null;
+        }
+        function _rdOutfitVisualSave(data) {
+            var s = _rdGetStrategy() || {};
+            s.chosenOutfitVisual = data;
+            _rdSaveToStorage(s);
+        }
+        function _rdOutfitVisualDefaults() {
+            return {
+                shirtSleeve: 'short',
+                shirtColor1: '#F5F5F5',
+                bottomsType: 'short',
+                shortsColor: '#1C1C1E',
+                sockType: 'short',
+                socksColor: '#F5F5F5',
+                vest: 'none',
+                shoeId: null
+            };
+        }
+        function _rdOutfitActiveShoes() {
+            if (typeof shoes === 'undefined' || !Array.isArray(shoes)) return [];
+            return shoes.filter(function(s){ return !s.retiredAt; });
+        }
+        function _rdOutfitResolveShoeColor(shoeId) {
+            if (!shoeId) return null;
+            var all = _rdOutfitActiveShoes();
+            for (var i = 0; i < all.length; i++) {
+                if (String(all[i].id) === String(shoeId)) {
+                    return all[i].colorHex || all[i].color_hex || '#4a5568';
+                }
+            }
+            return null;
+        }
+        function _rdOutfitBuildPreviewAct(d) {
+            // Mapea nuestro draft a shape de "actividad" que entiende buildOutfitFull
+            // Soporte vest: wizard usa null si no, string si sí
+            var vestVal = (d.vest && d.vest !== 'none') ? d.vest : null;
+            return {
+                outfit: {
+                    shirtSleeve: d.shirtSleeve || 'short',
+                    shirtStyle: 'plain',
+                    shirtColor1: d.shirtColor1 || '#F5F5F5',
+                    shirtColor2: null,
+                    bottomsType: d.bottomsType || 'short',
+                    shortsColor: d.shortsColor || '#1C1C1E',
+                    sockType: d.sockType || 'short',
+                    socksColor: d.socksColor || '#F5F5F5',
+                    vest: vestVal
+                },
+                shoeColor: _rdOutfitResolveShoeColor(d.shoeId)
+            };
+        }
+        function _rdOutfitRenderPreview(d, big) {
+            var act = _rdOutfitBuildPreviewAct(d);
+            var html = (typeof buildOutfitFull === 'function') ? buildOutfitFull(act) : '';
+            var scale = big ? 3 : 2.3;
+            var size = big ? 180 : 130;
+            return '<div class="rd-wr-ofp-preview" style="height:' + size + 'px;">'
+                 + '<div class="rd-wr-ofp-preview-inner" style="transform:scale(' + scale + ');transform-origin:center center;">' + html + '</div>'
+                 + '</div>';
+        }
+
+        // Handlers expuestos
+        window._rdOutfitStartEdit = function() {
+            var existing = _rdOutfitVisualGet();
+            _RD_OUTFIT_DRAFT = existing ? JSON.parse(JSON.stringify(existing)) : _rdOutfitVisualDefaults();
+            _RD_OUTFIT_EDITING = true;
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitCancelEdit = function() {
+            _RD_OUTFIT_EDITING = false;
+            _RD_OUTFIT_DRAFT = null;
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitSaveDraft = function() {
+            if (!_RD_OUTFIT_DRAFT) return;
+            _rdOutfitVisualSave(_RD_OUTFIT_DRAFT);
+            _RD_OUTFIT_EDITING = false;
+            _RD_OUTFIT_DRAFT = null;
+            if (window.fxToast) window.fxToast('Outfit guardado', { variant:'success', duration:2500 });
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitClearSaved = function() {
+            if (!confirm('¿Borrar tu outfit elegido?')) return;
+            var s = _rdGetStrategy() || {};
+            if (s.chosenOutfitVisual) {
+                delete s.chosenOutfitVisual;
+                _rdSaveToStorage(s);
+            }
+            _RD_OUTFIT_EDITING = false;
+            _RD_OUTFIT_DRAFT = null;
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+        window._rdOutfitSetDraft = function(key, value) {
+            if (!_RD_OUTFIT_DRAFT) _RD_OUTFIT_DRAFT = _rdOutfitVisualDefaults();
+            _RD_OUTFIT_DRAFT[key] = value;
+            window._rdRenderOutfitWidget(window._RD_WX_CACHE);
+        };
+
+        function _rdOfBuildToggle(fieldKey, currentValue, options) {
+            // options: [{value, label}, ...]
+            var html = '<div class="rd-wr-ofp-seg">';
+            options.forEach(function(opt){
+                var active = (currentValue === opt.value);
+                html += '<button type="button" class="rd-wr-ofp-seg-btn' + (active ? ' is-active' : '') + '" onclick="window._rdOutfitSetDraft(\'' + fieldKey + '\',\'' + opt.value + '\')">' + opt.label + '</button>';
+            });
+            html += '</div>';
+            return html;
+        }
+        function _rdOfBuildSwatches(fieldKey, currentHex, palette) {
+            // palette: array of {name, hex}
+            var html = '<div class="rd-wr-ofp-swatches">';
+            palette.forEach(function(c){
+                var active = (String(currentHex || '').toLowerCase() === String(c.hex).toLowerCase());
+                html += '<button type="button" class="rd-wr-ofp-swatch' + (active ? ' is-active' : '') + '" title="' + c.name + '" style="background:' + c.hex + ';" onclick="window._rdOutfitSetDraft(\'' + fieldKey + '\',\'' + c.hex + '\')"></button>';
+            });
+            html += '</div>';
+            return html;
+        }
+        function _rdOfBuildShoesDropdown(fieldKey, currentId) {
+            var all = _rdOutfitActiveShoes();
+            if (all.length === 0) {
+                return '<div class="rd-wr-ofp-empty-arsenal">Sin zapatillas activas · Añade tu Arsenal en Runner → Arsenal</div>';
+            }
+            var html = '<div class="rd-wr-ofp-shoes">';
+            all.forEach(function(sh){
+                var id = String(sh.id);
+                var name = sh.name || sh.brand || 'Zapatilla';
+                var color = sh.colorHex || sh.color_hex || '#4a5568';
+                var km = (typeof sh.km === 'number') ? Math.round(sh.km) + ' km' : '';
+                var active = (String(currentId || '') === id);
+                html += '<button type="button" class="rd-wr-ofp-shoe' + (active ? ' is-active' : '') + '" onclick="window._rdOutfitSetDraft(\'' + fieldKey + '\',\'' + id + '\')">'
+                      +   '<span class="rd-wr-ofp-shoe-dot" style="background:' + color + ';"></span>'
+                      +   '<span class="rd-wr-ofp-shoe-name">' + String(name).replace(/</g,'&lt;') + '</span>'
+                      +   (km ? '<span class="rd-wr-ofp-shoe-km">' + km + '</span>' : '')
+                      + '</button>';
+            });
+            html += '</div>';
+            return html;
+        }
+
+        function _rdOutfitRenderChosenTab() {
+            var saved = _rdOutfitVisualGet();
+            var editing = _RD_OUTFIT_EDITING;
+            var draft = _RD_OUTFIT_DRAFT || saved || _rdOutfitVisualDefaults();
+
+            // VISTA READONLY — hay outfit guardado y no está editando
+            if (saved && !editing) {
+                return ''
+                    + _rdOutfitRenderPreview(saved, true)
+                    + '<div class="rd-wr-ofp-saved-info">Outfit elegido · listo para el día de carrera</div>'
+                    + '<div class="rd-wr-ofp-actions">'
+                    +   '<button type="button" class="rd-wr-of-btn is-primary" onclick="window._rdOutfitStartEdit()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="m18.5 2.5 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg><span>Editar</span></button>'
+                    +   '<button type="button" class="rd-wr-of-btn is-danger" onclick="window._rdOutfitClearSaved()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/></svg><span>Borrar</span></button>'
+                    + '</div>';
+            }
+
+            // VISTA PICKER — editando o sin outfit guardado
+            var html = _rdOutfitRenderPreview(draft, false);
+            html += '<div class="rd-wr-ofp-fields">';
+
+            // Manga
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Manga</div>'
+                  + _rdOfBuildToggle('shirtSleeve', draft.shirtSleeve || 'short', [
+                        {value:'short', label:'Corta'},
+                        {value:'long',  label:'Larga'}
+                    ])
+                  + '</div>';
+            // Color camiseta
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Color camiseta</div>'
+                  + _rdOfBuildSwatches('shirtColor1', draft.shirtColor1, (typeof SHIRT_COLORS !== 'undefined' ? SHIRT_COLORS : []))
+                  + '</div>';
+            // Pantalón
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Pantalón</div>'
+                  + _rdOfBuildToggle('bottomsType', draft.bottomsType || 'short', [
+                        {value:'short',   label:'Corto'},
+                        {value:'tights',  label:'Mallas'}
+                    ])
+                  + '</div>';
+            // Color pantalón
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Color pantalón</div>'
+                  + _rdOfBuildSwatches('shortsColor', draft.shortsColor, (typeof SHORTS_COLORS !== 'undefined' ? SHORTS_COLORS : []))
+                  + '</div>';
+            // Calcetín
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Calcetín</div>'
+                  + _rdOfBuildToggle('sockType', draft.sockType || 'short', [
+                        {value:'short', label:'Cortos'},
+                        {value:'long',  label:'Largos'}
+                    ])
+                  + '</div>';
+            // Color calcetín
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Color calcetín</div>'
+                  + _rdOfBuildSwatches('socksColor', draft.socksColor, (typeof SOCKS_COLORS !== 'undefined' ? SOCKS_COLORS : []))
+                  + '</div>';
+            // Chaleco
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Chaleco</div>'
+                  + _rdOfBuildToggle('vest', draft.vest || 'none', [
+                        {value:'none',  label:'Sin'},
+                        {value:'black', label:'Negro'},
+                        {value:'gray',  label:'Gris'},
+                        {value:'cream', label:'Crema'}
+                    ])
+                  + '</div>';
+            // Zapatilla del Arsenal
+            html += '<div class="rd-wr-ofp-field"><div class="rd-wr-ofp-lbl">Zapatilla (del Arsenal)</div>'
+                  + _rdOfBuildShoesDropdown('shoeId', draft.shoeId)
+                  + '</div>';
+
+            html += '</div>'; // fields
+
+            // Botones Guardar / Cancelar (si editing ya tiene saved)
+            html += '<div class="rd-wr-ofp-actions">';
+            html += '<button type="button" class="rd-wr-of-btn is-primary" onclick="window._rdOutfitSaveDraft()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Guardar outfit</span></button>';
+            if (saved) {
+                html += '<button type="button" class="rd-wr-of-btn is-ghost" onclick="window._rdOutfitCancelEdit()">Cancelar</button>';
+            }
+            html += '</div>';
+
+            return html;
+        }
+
         // [p425.200/201] Render outfit por 3 secciones + 2 tabs.
         window._rdRenderOutfitWidget = function(wx) {
             var el = document.getElementById('rd-wr-outfit-content');
@@ -51065,18 +51326,8 @@
             if (activeTab === 'rec') {
                 bodyHtml = '<div class="rd-wr-of-body">' + _sectionsHtml(rec, 'rec') + '</div>';
             } else {
-                // [p425.203] Mi outfit: picker visual en construcción (p425.204).
-                // Mientras tanto placeholder con mensaje claro para no dejar a Álvaro
-                // en un estado intermedio. El modelo chosenOutfit lista se deprecará
-                // en favor de chosenOutfitVisual (manga/colores/estilo/zapas).
-                bodyHtml = ''
-                    + '<div class="rd-wr-of-body">'
-                    +   '<div class="rd-wr-of-chosen-empty">'
-                    +     '<div class="rd-wr-of-chosen-empty-ic"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>'
-                    +     '<div class="rd-wr-of-chosen-empty-t">Picker visual en construcción</div>'
-                    +     '<div class="rd-wr-of-chosen-empty-s">En el próximo patch viene el editor completo estilo entrenamiento: preview SVG + manga + estilo (Lisa/V/H rayas) + colores camiseta/raya + pantalón corto/mallas + colores + calcetín cortos/largos + colores + chaleco + zapatillas del Arsenal. Elegirás tu outfit tal cual como al importar un entreno.</div>'
-                    +   '</div>'
-                    + '</div>';
+                // [p425.205] Mi outfit: picker visual MVP con preview SVG + manga + colores + pantalón + calcetín + chaleco + zapa del Arsenal.
+                bodyHtml = '<div class="rd-wr-of-body">' + _rdOutfitRenderChosenTab() + '</div>';
             }
 
             el.innerHTML = tabsHtml + bodyHtml;
